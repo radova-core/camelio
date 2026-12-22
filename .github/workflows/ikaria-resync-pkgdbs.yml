@@ -1,4 +1,4 @@
-name: Ikaria Sync Databases
+name: Ikaria Update Databased
 
 on:
   schedule:
