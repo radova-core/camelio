@@ -92,7 +92,7 @@ jobs:
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: Update ikaria.db only on casteral GitHub Pages
+      - name: Update ikaria.db on casteral GitHub Pages
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
@@ -115,21 +115,17 @@ jobs:
             "$PAGES_DIR"
 
           mkdir -p "$PAGES_DIR/ikaria"
-          cp -f "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
-          cp -f "$PKG_FILE" "$SIG_FILE" "$DB_WORK/"
+          cp "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
+          cp "$PKG_FILE" "$SIG_FILE" "$DB_WORK/"
 
           pushd "$DB_WORK" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
           GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_BASENAME"
           rm -f "$PKG_BASENAME" "${PKG_BASENAME}.sig"
-          test -f ikaria.files.tar.zst && cp -f ikaria.files.tar.zst ikaria.files
-          test -f ikaria.files.tar.zst.sig && cp -f ikaria.files.tar.zst.sig ikaria.files.sig
-          cp -f "$DBS_NAME" ikaria.db
-          test -f "${DBS_NAME}.sig" && cp -f "${DBS_NAME}.sig" ikaria.db.sig
           popd >/dev/null
 
           rm -f "$PAGES_DIR/ikaria"/ikaria.*
-          cp -f "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
+          cp "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
 
           cd "$PAGES_DIR"
           git config user.name "almuhdilkarim"
