@@ -124,6 +124,7 @@ jobs:
           gpgconf --kill gpg-agent || true
 
           printf '%s\n' "$GPG_KEYS" | gpg --batch --import
+          gpg --list-secret-keys --keyid-format LONG
 
           sig_file="${PKG_FILE}.sig"
           rm -f "${sig_file}"
@@ -133,6 +134,7 @@ jobs:
             --default-key "$GPG_UNIQ" \
             --detach-sign --no-armor -o "$sig_file" "$PKG_FILE"
 
+          gpg --verify "$sig_file" "$PKG_FILE"
           echo "SIG_FILE=${sig_file}" >> "$GITHUB_ENV"
 
       - name: 5. Upload Into Release casteral
@@ -170,17 +172,24 @@ jobs:
             "$page_dir"
 
           mkdir -p "${page_dir}/${REL_TAGS}"
+          rm -f "${page_dir}/${REL_TAGS}/${DBS_NAME}.sig"
           cp "${page_dir}/${REL_TAGS}/${DBS_NAME}" "${db_work}/" 2>/dev/null || true
+          rm -f "${db_work}/${DBS_NAME}.sig"
           cp "$PKG_FILE" "$SIG_FILE" "${db_work}/"
 
           pushd "$db_work" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
+          if [[ -f "$DBS_NAME" ]]; then
+            GPG_TTY="" repo-remove "$DBS_NAME" hyprland || true
+          fi
           GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_NAME"
           rm -f "$PKG_NAME" "$SIG_FILE"
           popd >/dev/null
 
-          cp "${db_work}/${DBS_NAME}" "${page_dir}/${REL_TAGS}/${DBS_NAME}"
-          [[ -f "${db_work}/${DBS_NAME}.sig" ]] && cp "${db_work}/${DBS_NAME}.sig" "${page_dir}/${REL_TAGS}/${DBS_NAME}.sig"
+          cp -f "${db_work}/${DBS_NAME}" "${page_dir}/${REL_TAGS}/${DBS_NAME}"
+          if [[ -f "${db_work}/${DBS_NAME}.sig" ]]; then
+            cp -f "${db_work}/${DBS_NAME}.sig" "${page_dir}/${REL_TAGS}/${DBS_NAME}.sig"
+          fi
 
           git -C "$page_dir" config user.name "almuhdilkarim"
           git -C "$page_dir" config user.email "null@yuros.org"
