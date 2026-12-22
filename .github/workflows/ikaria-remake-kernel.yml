@@ -155,7 +155,7 @@ jobs:
             "$PAGES_DIR"
 
           mkdir -p "$PAGES_DIR/ikaria"
-          cp -f "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
+          cp -f "$PAGES_DIR/"ikaria.* "$DB_WORK/" 2>/dev/null || true
 
           # Ambil aset release yang sudah ada (termasuk aide) lalu timpa varian kernel baru
           gh release download "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" --dir ./repo --clobber
@@ -197,7 +197,7 @@ jobs:
           test -f "${DBS_NAME}.sig" && cp -f "${DBS_NAME}.sig" ikaria.db.sig
           popd >/dev/null
 
-          rm -f "$PAGES_DIR/ikaria"/ikaria.*
+          rm -f "$PAGES_DIR/"ikaria.*
           cp -f "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
 
           pushd "$PAGES_DIR" >/dev/null

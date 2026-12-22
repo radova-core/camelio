@@ -115,7 +115,7 @@ jobs:
             "$PAGES_DIR"
 
           mkdir -p "$PAGES_DIR/ikaria"
-          cp "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
+          cp "$PAGES_DIR/"ikaria.* "$DB_WORK/" 2>/dev/null || true
           cp "$PKG_FILE" "$SIG_FILE" "$DB_WORK/"
 
           pushd "$DB_WORK" >/dev/null
@@ -124,7 +124,7 @@ jobs:
           rm -f "$PKG_BASENAME" "${PKG_BASENAME}.sig"
           popd >/dev/null
 
-          rm -f "$PAGES_DIR/ikaria"/ikaria.*
+          rm -f "$PAGES_DIR/"ikaria.*
           cp "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
 
           cd "$PAGES_DIR"
