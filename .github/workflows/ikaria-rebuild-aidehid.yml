@@ -34,9 +34,11 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Sync & patch PKGBUILD from AUR (no Python)
+        env:
+          GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
-          pacman -Sy --noconfirm git
+          pacman -Sy --noconfirm git ca-certificates
 
           aide_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
           aide_work_dir="$(mktemp -d /tmp/aide-aur.XXXXXX)"
@@ -50,76 +52,19 @@ jobs:
           }
           trap aide_cleanup EXIT
 
-          git clone --depth=1 "${aide_aur_repo}" "${aide_work_dir}"
-
-          sed -i '/^#[[:space:]]*Contributor:/d' "${aide_pkg_file}"
-          sed -i '/^validpgpkeys=/,/^)/d' "${aide_pkg_file}"
-
-          if grep -qE '^# *Maintainer:' "${aide_pkg_file}"; then
-            sed -i '0,/^# *Maintainer:.*/s|^# *Maintainer:.*|# Maintainer: Al Muhdil Karim <null@yuros.org>|' "${aide_pkg_file}"
-          else
-            sed -i '1i# Maintainer: Al Muhdil Karim <null@yuros.org>' "${aide_pkg_file}"
-          fi
-
-          cat <<'EOF' > "${aide_src_tmpf}"
-          source=("https://github.com/aide/aide/releases/download/v$pkgver/aide-$pkgver.tar.gz"
-                  "aide.conf"
-                  "aidecheck.service"
-                  "aidecheck.timer")
-          EOF
-
-          awk -v repl_file="${aide_src_tmpf}" '
-            BEGIN {
-              while ((getline line < repl_file) > 0) {
-                repl = (repl == "" ? line : repl ORS line)
-              }
-              close(repl_file)
-              state = 0
-            }
-            state == 0 && /^[[:space:]]*source=\(/ {
-              print repl
-              state = ($0 ~ /\)[[:space:]]*$/) ? 2 : 1
-              next
-            }
-            state == 1 {
-              if ($0 ~ /\)[[:space:]]*$/) {
-                state = 2
-              }
-              next
-            }
-            state == 2 && /^[[:space:]]*b2sums=\(/ {
-              state = 3
-              print
-              next
-            }
-            state == 3 {
-              if ($0 ~ /^[[:space:]]*'\''SKIP'\''[[:space:]]*,?[[:space:]]*$/) {
-                next
-              }
-              if ($0 ~ /\)[[:space:]]*$/) {
-                state = 4
-              }
-              print
-              next
-            }
-            { print }
-          ' "${aide_pkg_file}" > "${aide_pkg_newf}"
-
-          test -s "${aide_pkg_newf}"
-          grep -q '^build()' "${aide_pkg_newf}"
-          grep -q '^package()' "${aide_pkg_newf}"
-          mv "${aide_pkg_newf}" "${aide_pkg_file}"
-
-          mkdir -p "${aide_pkg_dir}"
-          cp -f "${aide_pkg_file}" "${aide_pkg_dir}/"
-          for aide_extra in aide.conf aidecheck.service aidecheck.timer aide.install; do
-            if [[ -f "${aide_work_dir}/${aide_extra}" ]]; then
-              cp -f "${aide_work_dir}/${aide_extra}" "${aide_pkg_dir}/"
+          aide_cloned=0
+          for aide_try in 1 2 3; do
+            rm -rf "${aide_work_dir}"
+            mkdir -p "${aide_work_dir}"
+            if git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 \
+                 clone --depth=1 "${aide_aur_repo}" "${aide_work_dir}"; then
+              aide_cloned=1
+              break
             fi
+            echo "AUR clone attempt ${aide_try} failed, retrying..." >&2
+            sleep $((aide_try * 5))
           done
-
-          rm -f "${aide_pkg_dir}"/*.tar.gz.asc
-
+          test "${aide_cloned}" -eq 1
       - name: Build aide package
         run: |
           set -euo pipefail
