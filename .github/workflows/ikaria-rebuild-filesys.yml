@@ -153,7 +153,7 @@ jobs:
           cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
 
           git -C "$PAGE_DIR" config user.name "almuhdilkarim"
-          git -C "$PAGE_DIR" config user.email "null@yuros.org"
+          git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
           git -C "$PAGE_DIR" add ikaria/
       
           if git -C "$PAGE_DIR" diff --cached --quiet; then
