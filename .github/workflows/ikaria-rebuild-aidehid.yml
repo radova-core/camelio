@@ -39,10 +39,13 @@ jobs:
         run: |
           set -euo pipefail
 
+          #-- reclaim space
+          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
+
           #-- install dev packages 
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm base-devel pacman-contrib git gnupg github-cli ca-certificates
+          pacman -Syu --noconfirm pacman-contrib git github-cli gnupg ca-certificates
 
           #-- directory validation
           src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
@@ -64,10 +67,10 @@ jobs:
 
           su - builder -s /bin/bash -c '
             set -euo pipefail
-            build_dir="$1"
-            src_dir="$2"
-            cd "${build_dir}"
-            SRCDEST="${src_dir}" makepkg -sf --skippgpcheck --noconfirm
+            builds_dir="$1"
+            source_dir="$2"
+            cd "${builds_dir}"
+            SRCDEST="${source_dir}" makepkg -sf --skippgpcheck --noconfirm
           ' _ "${PKG_WORK}" "${SRC_WORK}"
 
       - name: 4. Sign Package with GPG

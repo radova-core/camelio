@@ -18,196 +18,168 @@ jobs:
       image: archlinux:base-devel
       options: --user root
     env:
-      GIT_USER: radova-core
+      GIT_USER: ${{ github.repository_owner || 'radova-core' }}
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
+      PKG_DIRS: rebuild/kernels
       DBS_NAME: ikaria.db.tar.zst
-      SIGN_GNUPGHOME: /tmp/casteral-sign-gnupg
+      PKG_WORK: /tmp/builds-dir
+      SRC_WORK: /tmp/source-dir
+      GPG_HOME: /tmp/gpgkey-dir
 
     steps:
-      - name: 1. Reclaim System Resource
-        run: |
-          set -euo pipefail
-          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
+      - name: 1. Checkout source repo
+        uses: actions/checkout@v4
 
       - name: 2. Preparing Builder System
         run: |
           set -euo pipefail
+
+          #-- reclaim space
+          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
+
+          #-- install dev packages 
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm
-          pacman -S --noconfirm git github-cli gnupg pacman-contrib bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
+          pacman -Syu --noconfirm pacman-contrib git github-cli gnupg ca-certificates bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
 
-      - name: 3. CProvision Unprivileged User
+          #-- directory validation
+          src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
+          test -f "${src_pkg_dir}/PKGBUILD"
+
+          #-- prepare directory
+          rm -rf "${PKG_WORK}" "${SRC_WORK}"
+          mkdir -p "${PKG_WORK}" "${SRC_WORK}"
+          cp -a "${src_pkg_dir}/." "${PKG_WORK}/"
+
+          #-- create builder user
+          id builder >/dev/null 2>&1 || useradd -m -G wheel builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${SRC_WORK}"
+
+      - name: 3. Build Package Manual
         run: |
           set -euo pipefail
-          id builder >/dev/null 2>&1 || useradd -m builder
-          echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 
-      - name: 4. Clone Upstream Kernel Source
-        run: |
+          test -f "${PKG_DIRS}/main.cfg"
+          test -f "${PKG_DIRS}/secs.frag"
+
+          install -d -m 755 -o builder -g builder "${PKG_WORK}"
+          install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg" "${PKG_WORK}/main.cfg"
+
           su - builder -c '
             set -euo pipefail
-            git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git
+            builds_dir="$1"
+            source_dir="$2"
+            git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git /tmp/linux-tkg-src
+            cp -a /tmp/linux-tkg-src/. "${source_dir}"
+            rm -rf /tmp/linux-tkg-src
+          ' _ "${PKG_WORK}" "${SRC_WORK}"
 
-            cat << "EOF" > /home/builder/radova-ikaria.cfg
-            _distro="Arch"
-            _custom_pkgbase="linux-radova-ikaria"
-            _cpusched="bore"
-            _processor_opt="generic"
-            _timer_freq="500"
-            _default_cpu_gov="schedutil"
-            _glitched_base="false"
-            _modprobeddb="false"
-            _menucfg="false"
-            _user_patches="false"
-            _NUKR="true"
-            EOF
+          install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${SRC_WORK}/"secs.myfrag
 
-            cat << "EOF" > /home/builder/linux-tkg/security.myfrag
-            CONFIG_CRAMFS=n
-            CONFIG_VXFS_FS=n
-            CONFIG_JFFS2_FS=n
-            CONFIG_HFS_FS=n
-            CONFIG_HFSPLUS_FS=n
-            CONFIG_UDF_FS=n
-            CONFIG_IP_DCCP=n
-            CONFIG_IP_SCTP=n
-            CONFIG_RDS=n
-            CONFIG_TIPC=n
-            CONFIG_FIREWIRE=n
-            CONFIG_THUNDERBOLT=n
-            EOF
-          '
-
-      - name: 5. Compile Kernel Packages
-        run: |
           su - builder -c '
             set -euo pipefail
-            cd /home/builder/linux-tkg
-            yes "" | _EXT_CONFIG_PATH=/home/builder/radova-ikaria.cfg makepkg -s --noconfirm
-          '
+            builds_dir="$1"
+            source_dir="$2"
+            cd "${source_dir}"
+            yes "" | PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/"main.cfg makepkg -s --noconfirm
+          ' _  ${PKG_WORK} "${SRC_WORK}"
+          
 
-      - name: 6. Sign Package with GPG
+      - name: 4. Sign Package with GPG
         env:
           GPG_KEYS: ${{ secrets.PGPG_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
           GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
           set -euo pipefail
-          export GNUPGHOME="${SIGN_GNUPGHOME}"
-          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
-          printf "%s\n" "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
+
+          export GPG_TEMP="${GPG_HOME}"
+          rm -rf "${GPG_TEMP}"
+          mkdir -p "${GPG_TEMP}" && chmod 700 "${GPG_TEMP}"
+          printf '%s\n' "allow-loopback-pinentry" > "${GPG_TEMP}/gpg-agent.conf"
           gpgconf --kill gpg-agent || true
-          printf "%s\n" "$GPG_KEYS" | gpg --batch --import
 
-          mkdir -p /tmp/kernel-signed
-          rm -f /tmp/kernel-signed/*
+          printf '%s\n' "$GPG_KEYS" | gpg --batch --import
 
-          for pkg in /home/builder/linux-tkg/*.pkg.tar.zst; do
-            case "$(basename "$pkg")" in
-              *-debug-*.pkg.tar.zst) continue ;;
-            esac
-            base="$(basename "$pkg")"
-            cp -f "$pkg" "/tmp/kernel-signed/${base}"
-            gpg --batch --yes --pinentry-mode loopback \
-              --passphrase "$GPG_PASS" \
-              --default-key "$GPG_UNIQ" \
-              --detach-sign --no-armor \
-              -o "/tmp/kernel-signed/${base}.sig" \
-              "/tmp/kernel-signed/${base}"
-          done
+          PKG_FILE=$(ls -t "${PKG_WORK}"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
+          PKG_NAME=$(basename "$PKG_FILE")
+          SIG_FILE="${PKG_FILE}.sig"
+          rm -f "${SIG_FILE}"
 
-          test -n "$(ls -A /tmp/kernel-signed/*.pkg.tar.zst 2>/dev/null)"
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$GPG_PASS" \
+            --default-key "$GPG_UNIQ" \
+            --detach-sign --no-armor -o "$SIG_FILE" "$PKG_FILE"
 
-      - name: 7. Upload Package To Release Repo
+          {
+            echo "PKG_FILE=$PKG_FILE"
+            echo "PKG_NAME=$PKG_NAME"
+            echo "SIG_FILE=$SIG_FILE"
+          } >> "$GITHUB_ENV"
+
+      - name: 5. Upload Into Repo Release
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
           set -euo pipefail
+
           gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
             gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
               --title "IKARIA" \
               --notes "Ikaria Chapter Packages Repository"
 
-          gh release upload "$REL_TAGS" /tmp/kernel-signed/*.pkg.tar.zst /tmp/kernel-signed/*.pkg.tar.zst.sig \
+          gh release upload "$REL_TAGS" "$PKG_FILE" "$SIG_FILE" \
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: 8. Update Chapater Database
-        id: pkg
+      - name: 6. Update Package Database
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
           GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
           set -euo pipefail
-          export GNUPGHOME="${SIGN_GNUPGHOME}"
-          PAGES_DIR="${RUNNER_TEMP}/casteral-pages"
-          DB_WORK="${RUNNER_TEMP}/db-work"
 
-          rm -rf ./repo "$PAGES_DIR" "$DB_WORK"
-          mkdir -p ./repo "$DB_WORK"
+          export GPG_TEMP="${GPG_HOME}"
+
+          PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
+          DTBS_DIR="${RUNNER_TEMP}/db-work"
+
+          if [ -e "$PAGE_DIR" ]; then
+            chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
+            rm -rf "$PAGE_DIR"
+          fi
+
+          rm -rf "$DTBS_DIR"
+          mkdir -p "$DTBS_DIR"
 
           git clone --branch "$GIT_BRAN" --depth 1 \
             "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
-            "$PAGES_DIR"
+            "$PAGE_DIR"
 
-          mkdir -p "$PAGES_DIR/ikaria"
-          cp "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
+          mkdir -p "$PAGE_DIR/ikaria"
+          cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
+          cp "$PKG_FILE" "$SIG_FILE" "$DTBS_DIR/"
 
-          # Ambil aset release yang sudah ada (termasuk aide) lalu timpa varian kernel baru
-          gh release download "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" --dir ./repo --clobber
-          rm -f ./repo/linux-radova-ikaria*.pkg.tar.zst ./repo/linux-radova-ikaria*.pkg.tar.zst.sig
-          cp -f /tmp/kernel-signed/*.pkg.tar.zst /tmp/kernel-signed/*.pkg.tar.zst.sig ./repo/
-
-          mapfile -t KERNEL_PKGS < <(find ./repo -maxdepth 1 -name 'linux-radova-ikaria*.pkg.tar.zst' ! -name '*-debug-*' | sort)
-          test "${#KERNEL_PKGS[@]}" -gt 0
-
-          PKG_FILE=$(basename "$(printf '%s\n' "${KERNEL_PKGS[@]}" | grep -E '^.*/linux-radova-ikaria-[0-9]+' | grep -v -- '-headers-' | head -n 1)")
-          PKG_VER=$(echo "$PKG_FILE" | sed -E 's/^linux-radova-ikaria-(.*)-(x86_64|any)\.pkg\.tar\.zst$/\1/')
-          echo "version=linux-radova-ikaria-v${PKG_VER}" >> "$GITHUB_OUTPUT"
-
-          # Verifikasi tanda tangan PGP setiap paket kernel sebelum masuk DB
-          for p in "${KERNEL_PKGS[@]}"; do
-            test -f "${p}.sig"
-            gpg --batch --verify "${p}.sig" "$p"
-            cp -f "$p" "${p}.sig" "$DB_WORK/"
-          done
-
-          pushd "$DB_WORK" >/dev/null
+          pushd "$DTBS_DIR" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
-
-          # Hapus entri lama pkgbase kernel saja bila DB sudah ada (pertahankan aide & paket lain)
-          if [[ -f "$DBS_NAME" ]]; then
-            GPG_TTY="" repo-remove --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" \
-              linux-radova-ikaria linux-radova-ikaria-headers 2>/dev/null || true
-          fi
-
-          for p in "${KERNEL_PKGS[@]}"; do
-            base="$(basename "$p")"
-            GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$base"
-          done
-
-          rm -f ./*.pkg.tar.zst ./*.pkg.tar.zst.sig
-          test -f ikaria.files.tar.zst && cp -f ikaria.files.tar.zst ikaria.files
-          test -f ikaria.files.tar.zst.sig && cp -f ikaria.files.tar.zst.sig ikaria.files.sig
-          cp -f "$DBS_NAME" ikaria.db
-          test -f "${DBS_NAME}.sig" && cp -f "${DBS_NAME}.sig" ikaria.db.sig
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_NAME"
+          rm -f "$PKG_NAME" "${PKG_NAME}.sig"
           popd >/dev/null
 
-          rm -f "$PAGES_DIR/"ikaria.*
-          cp -f "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
+          rm -f "$PAGE_DIR/ikaria"/ikaria.*
+          cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
 
-          pushd "$PAGES_DIR" >/dev/null
-          git config user.name "almuhdilkarim"
-          git config user.email "null@yuros.org"
-          git add ikaria/
-          if ! git diff --cached --quiet; then
-            git commit -m "radova chapter ikaria: register kernel ${PKG_FILE}"
-            git push origin "$GIT_BRAN"
+          git -C "$PAGE_DIR" config user.name "almuhdilkarim"
+          git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
+          git -C "$PAGE_DIR" add ikaria/
+
+          if git -C "$PAGE_DIR" diff --cached --quiet; then
+            echo "Nothing change at ikaria database"
           else
-            echo "Nothing change at ikaria.db"
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${PKG_NAME}"
+            git -C "$PAGE_DIR" push origin "$GIT_BRAN"
           fi
-          popd >/dev/null
