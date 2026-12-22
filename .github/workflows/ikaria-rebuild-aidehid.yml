@@ -102,7 +102,7 @@ jobs:
           gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
             gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
               --title "Ikaria Packages" \
-              --notes "Automated pacman packages for ikaria"
+              --notes "Linux Radova Chapter Ikaria Package Repository"
 
           gh release upload "$REL_TAGS" "$PKG_FILE" "$SIG_FILE" \
             --repo "$GIT_USER/$GIT_REPO" \
