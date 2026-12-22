@@ -135,7 +135,7 @@ jobs:
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: Register Kernel Packages into ikaria.db
+      - name: Update ikaria database
         id: pkg
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
