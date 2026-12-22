@@ -37,6 +37,7 @@ jobs:
           pacman -Syu --noconfirm base-devel pacman-contrib git gnupg github-cli ca-certificates
 
           aide_aur_repo="https://aur.archlinux.org/aide.git"
+          aide_aur_snap="https://aur.archlinux.org/cgit/aur.git/snapshot/aide.tar.gz"
           aide_work_dir="$(mktemp -d /tmp/aide-aur.XXXXXX)"
           aide_pkg_file="${aide_work_dir}/PKGBUILD"
           aide_src_tmpf="${aide_pkg_file}.src.tmp"
@@ -51,15 +52,26 @@ jobs:
           for aide_try in 1 2 3; do
             rm -rf "${aide_work_dir}"
             mkdir -p "${aide_work_dir}"
-            if git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 \
-                 clone --depth=1 "${aide_aur_repo}" "${aide_work_dir}"; then
+            if git -c http.version=HTTP/1.1 \
+                 -c http.lowSpeedLimit=1000 \
+                 -c http.lowSpeedTime=15 \
+                 clone --depth=1 "${aide_aur_repo}" "${aide_work_dir}" 2>&1; then
               aide_cloned=1
               break
             fi
-            echo "AUR clone attempt ${aide_try} failed, retrying..." >&2
+            echo "AUR git clone attempt ${aide_try} failed, retrying..." >&2
             sleep $((aide_try * 5))
           done
-          test "${aide_cloned}" -eq 1
+
+          if [[ "${aide_cloned}" -ne 1 ]]; then
+            echo "Falling back to AUR snapshot tarball..." >&2
+            aide_snap_tmp="$(mktemp /tmp/aide-snap.XXXXXX.tar.gz)"
+            curl -fsSL --retry 3 --retry-delay 5 "${aide_aur_snap}" -o "${aide_snap_tmp}"
+            rm -rf "${aide_work_dir}"
+            mkdir -p "${aide_work_dir}"
+            tar -xzf "${aide_snap_tmp}" --strip-components=1 -C "${aide_work_dir}"
+            rm -f "${aide_snap_tmp}"
+          fi
 
           sed -i '/^#[[:space:]]*Contributor:/d' "${aide_pkg_file}"
           sed -i '/^validpgpkeys=/,/^)/d' "${aide_pkg_file}"
