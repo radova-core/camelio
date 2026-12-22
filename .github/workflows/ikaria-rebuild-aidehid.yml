@@ -27,21 +27,109 @@ jobs:
       REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
       PKG_DIRS: packer/rebuild/aide
       DBS_NAME: ikaria.db.tar.zst
+      GNUPGHOME: /tmp/casteral-gnupg
 
     steps:
       - name: Checkout source repo
         uses: actions/checkout@v4
 
+      - name: Sync & patch PKGBUILD from AUR (no Python)
+        run: |
+          set -euo pipefail
+          pacman -Sy --noconfirm git
+
+          aide_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
+          aide_work_dir="$(mktemp -d /tmp/aide-aur.XXXXXX)"
+          aide_aur_repo="https://aur.archlinux.org/aide.git"
+          aide_pkg_file="${aide_work_dir}/PKGBUILD"
+          aide_src_tmpf="${aide_pkg_file}.src.tmp"
+          aide_pkg_newf="${aide_pkg_file}.new"
+
+          aide_cleanup() {
+            rm -rf "${aide_work_dir}"
+          }
+          trap aide_cleanup EXIT
+
+          git clone --depth=1 "${aide_aur_repo}" "${aide_work_dir}"
+
+          sed -i '/^#[[:space:]]*Contributor:/d' "${aide_pkg_file}"
+          sed -i '/^validpgpkeys=/,/^)/d' "${aide_pkg_file}"
+
+          if grep -qE '^# *Maintainer:' "${aide_pkg_file}"; then
+            sed -i '0,/^# *Maintainer:.*/s|^# *Maintainer:.*|# Maintainer: Al Muhdil Karim <null@yuros.org>|' "${aide_pkg_file}"
+          else
+            sed -i '1i# Maintainer: Al Muhdil Karim <null@yuros.org>' "${aide_pkg_file}"
+          fi
+
+          cat <<'EOF' > "${aide_src_tmpf}"
+          source=("https://github.com/aide/aide/releases/download/v$pkgver/aide-$pkgver.tar.gz"
+                  "aide.conf"
+                  "aidecheck.service"
+                  "aidecheck.timer")
+          EOF
+
+          awk -v repl_file="${aide_src_tmpf}" '
+            BEGIN {
+              while ((getline line < repl_file) > 0) {
+                repl = (repl == "" ? line : repl ORS line)
+              }
+              close(repl_file)
+              state = 0
+            }
+            state == 0 && /^[[:space:]]*source=\(/ {
+              print repl
+              state = ($0 ~ /\)[[:space:]]*$/) ? 2 : 1
+              next
+            }
+            state == 1 {
+              if ($0 ~ /\)[[:space:]]*$/) {
+                state = 2
+              }
+              next
+            }
+            state == 2 && /^[[:space:]]*b2sums=\(/ {
+              state = 3
+              print
+              next
+            }
+            state == 3 {
+              if ($0 ~ /^[[:space:]]*'\''SKIP'\''[[:space:]]*,?[[:space:]]*$/) {
+                next
+              }
+              if ($0 ~ /\)[[:space:]]*$/) {
+                state = 4
+              }
+              print
+              next
+            }
+            { print }
+          ' "${aide_pkg_file}" > "${aide_pkg_newf}"
+
+          test -s "${aide_pkg_newf}"
+          grep -q '^build()' "${aide_pkg_newf}"
+          grep -q '^package()' "${aide_pkg_newf}"
+          mv "${aide_pkg_newf}" "${aide_pkg_file}"
+
+          mkdir -p "${aide_pkg_dir}"
+          cp -f "${aide_pkg_file}" "${aide_pkg_dir}/"
+          for aide_extra in aide.conf aidecheck.service aidecheck.timer aide.install; do
+            if [[ -f "${aide_work_dir}/${aide_extra}" ]]; then
+              cp -f "${aide_work_dir}/${aide_extra}" "${aide_pkg_dir}/"
+            fi
+          done
+
+          rm -f "${aide_pkg_dir}"/*.tar.gz.asc
+
       - name: Build aide package
         run: |
+          set -euo pipefail
           pacman-key --init
           pacman-key --populate archlinux
           pacman -Syu --noconfirm base-devel pacman-contrib git gnupg github-cli
           useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
-          su - builder -c "cd '$GITHUB_WORKSPACE/$PKG_DIRS' && makepkg -sf --noconfirm"
-
+          su - builder -c "cd '$GITHUB_WORKSPACE/$PKG_DIRS' && SRCDEST=/tmp/aide-src makepkg -sf --noconfirm"
 
       - name: Sign package
         env:
@@ -49,19 +137,30 @@ jobs:
           GPG_PASS: ${{ secrets.PGPG_PASS }}
           GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
-          echo "$GPG_KEYS" | gpg --batch --import
+          set -euo pipefail
+          mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME"
+          printf '%s\n' "$GPG_KEYS" | gpg --batch --import
+
           PKG_FILE=$(ls -t "$PKG_DIRS"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
+          PKG_BASENAME=$(basename "$PKG_FILE")
+          SIG_FILE="${PKG_FILE}.sig"
+
           gpg --batch --yes --pinentry-mode loopback \
             --passphrase "$GPG_PASS" \
             --default-key "$GPG_UNIQ" \
-            --detach-sign --no-armor "$PKG_FILE"
-          echo "PKG_FILE=$PKG_FILE" >> "$GITHUB_ENV"
-          echo "SIG_FILE=${PKG_FILE}.sig" >> "$GITHUB_ENV"
+            --detach-sign --no-armor -o "$SIG_FILE" "$PKG_FILE"
+
+          {
+            echo "PKG_FILE=$PKG_FILE"
+            echo "PKG_BASENAME=$PKG_BASENAME"
+            echo "SIG_FILE=$SIG_FILE"
+          } >> "$GITHUB_ENV"
 
       - name: Upload package & signature to casteral Releases
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
+          set -euo pipefail
           gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
             gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
               --title "Ikaria Radova Packages" \
@@ -74,7 +173,8 @@ jobs:
       - name: Update ikaria.db only on casteral GitHub Pages
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
-          GPG_KEYS: ${{ secrets.PGPG_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
           set -euo pipefail
           PAGES_DIR="${RUNNER_TEMP}/casteral-pages"
@@ -96,8 +196,7 @@ jobs:
           cp "$PKG_FILE" "$SIG_FILE" "$DB_WORK/"
 
           pushd "$DB_WORK" >/dev/null
-          PKG_BASENAME=$(basename "$PKG_FILE")
-          repo-add --verify --sign --key "$GPG_KEYS" "$DBS_NAME" "$PKG_BASENAME"
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_BASENAME"
           rm -f "$PKG_BASENAME" "${PKG_BASENAME}.sig"
           popd >/dev/null
 
