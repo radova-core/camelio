@@ -47,11 +47,11 @@ jobs:
           echo "#-- prepare directory"
           rm -rf "${PKG_WORK}" "${SRC_WORK}"
           mkdir -p "${PKG_WORK}" "${SRC_WORK}"
-          cp -a "${src_pkg_dir}/." "${PKG_WORK}/"
 
           echo "#-- directory validation"
           src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
           test -f "${src_pkg_dir}/PKGBUILD"
+          cp -a "${src_pkg_dir}/." "${PKG_WORK}/"
 
           echo "#-- create builder user"
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
