@@ -114,7 +114,7 @@ jobs:
 
             printf '%s\n' "$GPG_KEYS" | gpg --batch --import
 
-            for archive in "bamboo.db.tar.gz" "string.db.tar.gz"; do
+            for archive in "basher.db.tar.gz" "nelish.db.tar.gz"; do
               local_db="${TARGET_DIR}/${archive}"
               sig_file="${TARGET_DIR}/${archive%.tar.gz}.sig"
               rm -f "${sig_file}"
