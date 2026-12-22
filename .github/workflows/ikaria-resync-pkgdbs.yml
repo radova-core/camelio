@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 jobs:
-  sync-databases:
+  radova-database-build:
     runs-on: ubuntu-latest
     container: archlinux:latest
     env:
@@ -34,11 +34,11 @@ jobs:
       GPG_HOME: /tmp/gpgkey-dir
 
     steps:
-      - name: Install tools
+      - name: 1. Preparing Builder System
         run: |
           pacman -Syu --noconfirm --needed pacman-contrib curl git tar gzip gnupg
 
-      - name: Rebuild Database
+      - name: 2. Rebuild Parent Database
         run: |
           set -euo pipefail
           MIRRORS=(
@@ -80,7 +80,7 @@ jobs:
           sync_repo "core"  "bamboo.db"
           sync_repo "extra" "string.db"
 
-      - name: Update Package Database
+      - name: 3. Update Package Database
         env:
           GPG_KEYS: ${{ secrets.PGPG_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
