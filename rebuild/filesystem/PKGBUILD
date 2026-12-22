@@ -34,6 +34,7 @@ source=(
   'radova-logo.svg'
   'radova-logo-text.svg'
   'radova-logo-text-dark.svg'
+  'basher'
   'crypttab'
   'env-generator'
   'fstab'
@@ -44,6 +45,7 @@ source=(
   'issue'
   'ld.so.conf'
   'locale.sh'
+  'nelish'
   'nsswitch.conf'
   'os-release'
   'passwd'
@@ -64,6 +66,7 @@ sha256sums=('c27c00a0b09783557e031120a57c6f0189010ee2b197ad17b1c17e81d9f1ed6c'
             'bb0329eeefd3a72982bc945f16d5e01ccc81f6aa9f66e8c3acfe59773200ad11'
             '0912055cd2fb59519f2ec8ebaa3a357e3ea47d4ed457e5f959a3c51fb6cff3de'
             '4a94acc3ebef00f5efe2b3ae4311af6672a8c7231d905ef5984860f844b70ada'
+            '5c50ae560d35eb89e4ac27596140348dbcdff3c3e6bf59111f1f4e6cc0a9fb8a'
             'b8de2f02fc4c148821c5519a5b5164468cd5b21fe9ed159cdb2724e80610d374'
             'ed0cb4f1db4021f8c3b5ce78fdf91d2c0624708f58f36c9cf867f4d93c3bc6da'
             'e54626e74ed8fee4173b62a545ab1c3a3a069e4217a0ee8fc398d9933e9c1696'
@@ -74,6 +77,7 @@ sha256sums=('c27c00a0b09783557e031120a57c6f0189010ee2b197ad17b1c17e81d9f1ed6c'
             'fcb6d3b106c0c5966ee5a87499da0eeb14e3c24329d132c1efca80c75de39524'
             '785c6c3614a27ae6115a27c1ca55bbf333654780997c4ba7e181172b021d1bf3'
             '153d848ed51f2774e5a1578ea08e0c8586ecc63f7562697e035b84247edb2f82'
+            '82324929fec8c53887f8805b2c3b184a6bd0f8e0c162a22a9d476a05df9d0343'
             'c8ee7a9faf798caab178ec51afae4146f1efd8a716b7acedf28345b6c75f9697'
             '5ec1e848904355461b794bfc0a11eab53926995ee4c8679dafeb785eecbcd957'
             '13e2783884783ef46b8345fbcdf7880f0414c0a9c42e2b2fc6a2b048cbc2d86e'
@@ -101,6 +105,7 @@ package() {
     ["dev"]="755:0:0"
     ["etc"]="755:0:0"
     ["etc/ld.so.conf.d"]="755:0:0"
+    ["etc/packer.d"]="755:0:0"
     ["etc/profile.d"]="755:0:0"
     ["etc/skel"]="755:0:0"
     ["home"]="755:0:0"
@@ -190,6 +195,8 @@ package() {
     ["etc/shadow"]="shadow:600:0:0"
     ["etc/subgid"]="subgid:644:0:0"
     ["etc/subuid"]="subuid:644:0:0"
+    ["etc/packer.d/basher"]="bamboo:644:0:0"
+    ["etc/packer.d/nelish"]="string:644:0:0"
     ["usr/lib/os-release"]="os-release:644:0:0"
     ["usr/lib/sysctl.d/10-arch.conf"]="sysctl:644:0:0"
     ["usr/lib/sysusers.d/arch.conf"]="sysusers:644:0:0"

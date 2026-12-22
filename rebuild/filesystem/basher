@@ -1,0 +1,3 @@
+Server = https://geo.mirror.pkgbuild.com/core/os/$arch
+Server = https://mirror.rackspace.com/archlinux/core/os/$arch
+Server = https://archlinux.mailtunnel.eu/core/os/$arch

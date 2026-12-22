@@ -77,8 +77,8 @@ jobs:
             cp -f "${tmp}/${db_file}.tar.gz" "${OUT_DIR}/${db_file}"
           }
 
-          sync_repo "core"  "bamboo.db"
-          sync_repo "extra" "string.db"
+          sync_repo "core"  "basher.db"
+          sync_repo "extra" "nelish.db"
 
       - name: 3. Update Package Database
         env:
@@ -132,6 +132,6 @@ jobs:
           if git -C "$PAGE_DIR" diff --cached --quiet; then
             echo "Nothing change at ${REL_TAGS} database"
           else
-            git -C "$PAGE_DIR" commit -m "radova chapter ${REL_TAGS}: rebuild bamboo.db and string.db"
+            git -C "$PAGE_DIR" commit -m "radova chapter ${REL_TAGS}: rebuild basher.db and nelish.db"
             git -C "$PAGE_DIR" push origin "$GIT_BRAN"
           fi
