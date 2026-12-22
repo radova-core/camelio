@@ -7,6 +7,10 @@ on:
         description: 'Tag Release'
         required: false
         default: 'ikaria'
+      PKG_VER:
+        description: 'Versi upstream AIDE'
+        required: false
+        default: '0.19.6'
 
 permissions:
   contents: read
@@ -21,124 +25,119 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
+      PKG_VER: ${{ inputs.PKG_VER || '0.19.6' }}
       DBS_NAME: ikaria.db.tar.zst
       PKG_BUILD_DIR: /tmp/aide-build
       SRC_CACHE_DIR: /tmp/aide-src
       SIGN_GNUPGHOME: /tmp/casteral-sign-gnupg
 
     steps:
-      - name: Prepare AUR PKGBUILD (strip .asc & validpgpkeys)
-        env:
-          GIT_TERMINAL_PROMPT: "0"
+      - name: Prepare upstream source, b2sums check & PKGBUILD
         run: |
           set -euo pipefail
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm base-devel pacman-contrib git gnupg github-cli ca-certificates
-
-          aide_aur_repo="https://aur.archlinux.org/aide.git"
-          aide_aur_snap="https://aur.archlinux.org/cgit/aur.git/snapshot/aide.tar.gz"
-          aide_work_dir="$(mktemp -d /tmp/aide-aur.XXXXXX)"
-          aide_pkg_file="${aide_work_dir}/PKGBUILD"
-          aide_src_tmpf="${aide_pkg_file}.src.tmp"
-          aide_pkg_newf="${aide_pkg_file}.new"
-
-          aide_cleanup() {
-            rm -rf "${aide_work_dir}"
-          }
-          trap aide_cleanup EXIT
-
-          aide_cloned=0
-          for aide_try in 1 2 3; do
-            rm -rf "${aide_work_dir}"
-            mkdir -p "${aide_work_dir}"
-            if git -c http.version=HTTP/1.1 \
-                 -c http.lowSpeedLimit=1000 \
-                 -c http.lowSpeedTime=15 \
-                 clone --depth=1 "${aide_aur_repo}" "${aide_work_dir}" 2>&1; then
-              aide_cloned=1
-              break
-            fi
-            echo "AUR git clone attempt ${aide_try} failed, retrying..." >&2
-            sleep $((aide_try * 5))
-          done
-
-          if [[ "${aide_cloned}" -ne 1 ]]; then
-            echo "Falling back to AUR snapshot tarball..." >&2
-            aide_snap_tmp="$(mktemp /tmp/aide-snap.XXXXXX.tar.gz)"
-            curl -fsSL --retry 3 --retry-delay 5 "${aide_aur_snap}" -o "${aide_snap_tmp}"
-            rm -rf "${aide_work_dir}"
-            mkdir -p "${aide_work_dir}"
-            tar -xzf "${aide_snap_tmp}" --strip-components=1 -C "${aide_work_dir}"
-            rm -f "${aide_snap_tmp}"
-          fi
-
-          sed -i '/^#[[:space:]]*Contributor:/d' "${aide_pkg_file}"
-          sed -i '/^validpgpkeys=/,/^)/d' "${aide_pkg_file}"
-
-          if grep -qE '^# *Maintainer:' "${aide_pkg_file}"; then
-            sed -i '0,/^# *Maintainer:.*/s|^# *Maintainer:.*|# Maintainer: Al Muhdil Karim <null@yuros.org>|' "${aide_pkg_file}"
-          else
-            sed -i '1i# Maintainer: Al Muhdil Karim <null@yuros.org>' "${aide_pkg_file}"
-          fi
-
-          cat <<'EOF' > "${aide_src_tmpf}"
-          source=("https://github.com/aide/aide/releases/download/v$pkgver/aide-$pkgver.tar.gz"
-                  "aide.conf"
-                  "aidecheck.service"
-                  "aidecheck.timer")
-          EOF
-
-          awk -v repl_file="${aide_src_tmpf}" '
-            BEGIN {
-              while ((getline line < repl_file) > 0) {
-                repl = (repl == "" ? line : repl ORS line)
-              }
-              close(repl_file)
-              state = 0
-            }
-            state == 0 && /^[[:space:]]*source=\(/ {
-              print repl
-              state = ($0 ~ /\)[[:space:]]*$/) ? 2 : 1
-              next
-            }
-            state == 1 {
-              if ($0 ~ /\)[[:space:]]*$/) {
-                state = 2
-              }
-              next
-            }
-            state == 2 && /^[[:space:]]*b2sums=\(/ {
-              state = 3
-              print
-              next
-            }
-            state == 3 {
-              if ($0 ~ /^[[:space:]]*'\''SKIP'\''[[:space:]]*,?[[:space:]]*$/) {
-                next
-              }
-              if ($0 ~ /\)[[:space:]]*$/) {
-                state = 4
-              }
-              print
-              next
-            }
-            { print }
-          ' "${aide_pkg_file}" > "${aide_pkg_newf}"
-
-          test -s "${aide_pkg_newf}"
-          grep -q '^build()' "${aide_pkg_newf}"
-          grep -q '^package()' "${aide_pkg_newf}"
-          mv "${aide_pkg_newf}" "${aide_pkg_file}"
+          pacman -Syu --noconfirm base-devel pacman-contrib gnupg github-cli curl ca-certificates b2sum
 
           rm -rf "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
           mkdir -p "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
-          cp -f "${aide_pkg_file}" "${PKG_BUILD_DIR}/"
-          for aide_extra in aide.conf aidecheck.service aidecheck.timer aide.install; do
-            if [[ -f "${aide_work_dir}/${aide_extra}" ]]; then
-              cp -f "${aide_work_dir}/${aide_extra}" "${PKG_BUILD_DIR}/"
-            fi
-          done
+
+          aide_tarball="aide-${PKG_VER}.tar.gz"
+          aide_url="https://github.com/aide/aide/releases/download/v${PKG_VER}/${aide_tarball}"
+          aide_tar_hash="1e5493e17d5fee7b1dded9dca644f82c9fad8c817978e6533a55b3c812080180ba0b9322bca267e05acdcf03533d214ad8bf2e1e2b0538d15f1546c4cd0b6d07"
+
+          curl -fsSL --retry 3 --retry-delay 5 "${aide_url}" -o "${SRC_CACHE_DIR}/${aide_tarball}"
+
+          cat <<'EOF' > "${PKG_BUILD_DIR}/aide.conf"
+database=file:/var/lib/aide/aide.db
+database_out=file:/var/lib/aide/aide.db.new
+gzip_dbout=yes
+report_url=stdout
+EOF
+
+          cat <<'EOF' > "${PKG_BUILD_DIR}/aidecheck.service"
+[Unit]
+Description=Aide Check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aide --check
+EOF
+
+          cat <<'EOF' > "${PKG_BUILD_DIR}/aidecheck.timer"
+[Unit]
+Description=Daily aide check
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+
+          aide_conf_hash="$(b2sum "${PKG_BUILD_DIR}/aide.conf" | awk '{print $1}')"
+          aide_svc_hash="$(b2sum "${PKG_BUILD_DIR}/aidecheck.service" | awk '{print $1}')"
+          aide_tmr_hash="$(b2sum "${PKG_BUILD_DIR}/aidecheck.timer" | awk '{print $1}')"
+
+          if [[ "${PKG_VER}" == "0.19.6" ]]; then
+            printf '%s  %s\n' "${aide_tar_hash}" "${SRC_CACHE_DIR}/${aide_tarball}" | b2sum -c -
+          else
+            echo "PKG_VER=${PKG_VER} differs from pinned 0.19.6 b2sum; computing live tarball b2sum..." >&2
+            aide_tar_hash="$(b2sum "${SRC_CACHE_DIR}/${aide_tarball}" | awk '{print $1}')"
+          fi
+
+          cat <<EOF > "${PKG_BUILD_DIR}/PKGBUILD"
+# Maintainer: Al Muhdil Karim <null@yuros.org>
+
+pkgname="aide"
+pkgver=${PKG_VER}
+pkgrel=1
+pkgdesc="A file integrity checker and intrusion detection program"
+arch=("x86_64" "armv7h" "aarch64")
+url="https://aide.github.io/"
+license=("GPL")
+depends=("acl"
+         "curl"
+         "e2fsprogs"
+         "nettle"
+         "pcre2"
+         "zlib")
+source=("https://github.com/aide/aide/releases/download/v\$pkgver/aide-\$pkgver.tar.gz"
+        "aide.conf"
+        "aidecheck.service"
+        "aidecheck.timer")
+b2sums=('${aide_tar_hash}'
+        '${aide_conf_hash}'
+        '${aide_svc_hash}'
+        '${aide_tmr_hash}')
+backup=("etc/aide.conf")
+
+build() {
+  cd "\$pkgname-\$pkgver"
+  ./configure \\
+    --prefix="/usr" \\
+    --sysconfdir="/etc" \\
+    --with-posix-acl \\
+    --with-xattr \\
+    --with-zlib \\
+    --with-e2fsattrs \\
+    --disable-static \\
+    --with-curl \\
+    --with-nettle
+  make
+}
+
+package() {
+  cd "\$pkgname-\$pkgver"
+  make DESTDIR="\$pkgdir" install
+  install -d -m 700 "\$pkgdir/var/lib/aide"
+  install -d -m 700 "\$pkgdir/var/log/aide"
+  install -Dm600 "\$srcdir/aide.conf" "\$pkgdir/etc/aide.conf"
+  install -Dm644 "\$srcdir/aidecheck.service" "\$pkgdir/usr/lib/systemd/system/aidecheck.service"
+  install -Dm644 "\$srcdir/aidecheck.timer"   "\$pkgdir/usr/lib/systemd/system/aidecheck.timer"
+}
+EOF
 
       - name: Build aide package
         run: |
@@ -172,6 +171,7 @@ jobs:
           PKG_FILE=$(ls -t "${PKG_BUILD_DIR}"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
           PKG_BASENAME=$(basename "$PKG_FILE")
           SIG_FILE="${PKG_FILE}.sig"
+          rm -f "${SIG_FILE}"
 
           gpg --batch --yes --pinentry-mode loopback \
             --passphrase "$GPG_PASS" \
@@ -198,7 +198,7 @@ jobs:
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: Update ikaria.db only on casteral GitHub Pages
+      - name: Update ikaria.db on casteral GitHub Pages
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
