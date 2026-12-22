@@ -152,15 +152,3 @@ jobs:
             git -C "$PAGES_DIR" commit -m "radova chapter ikaria: update db for ${PKG_BASENAME}"
             git -C "$PAGES_DIR" push origin "$GIT_BRAN"
           fi
-
-      - name: 6. Upload Package to Release
-        env:
-          GH_TOKEN: ${{ secrets.REPO_KEYS }}
-        run: |
-          set -euo pipefail
-          test -f "$PKG_FILE"
-          test -f "$SIG_FILE"
-
-          gh release upload "$RELEASE_TAG" "$PKG_FILE" "$SIG_FILE" \
-            --repo "${GIT_USER}/${GIT_REPO}" \
-            --clobber
