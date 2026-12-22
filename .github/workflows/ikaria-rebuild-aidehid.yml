@@ -114,13 +114,13 @@ jobs:
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           chown -R builder:builder "$GITHUB_WORKSPACE"
 
-          mkdir -p /tmp/aide-src
-          chown -R builder:builder /tmp/aide-src
+          mkdir -p /tmp/aide-src "${BUILDER_GNUPGHOME}"
+          chown -R builder:builder /tmp/aide-src "${BUILDER_GNUPGHOME}"
 
           su - builder -c '
             set -euo pipefail
             export GNUPGHOME="${BUILDER_GNUPGHOME}"
-            mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+            chmod 700 \"\${GNUPGHOME}\"
 
             # Opsi 1: ambil dari keyserver; jika ada file lokal di repo, import dari sana saja
             if [[ -f "${GITHUB_WORKSPACE}/${PKG_DIRS}/upstream-pgp.asc" ]]; then
