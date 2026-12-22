@@ -1,0 +1,192 @@
+name: Radova Package Build Hyprland
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'reconv/hyprland/**'
+  workflow_dispatch:
+    inputs:
+      REL_TAGS:
+        description: "Tag Release"
+        required: false
+        default: "ikaria"
+
+permissions:
+  contents: write
+
+jobs:
+  radova-package-build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    env:
+      GIT_USER: ${{ github.repository_owner || 'radova-core' }}
+      GIT_REPO: casteral
+      GIT_BRAN: main
+      REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
+      PKG_DIRS: reconv/hyprland
+      DBS_NAME: ikaria.db.tar.zst
+      PKG_WORK: /tmp/builds-dir
+      SRC_WORK: /tmp/source-dir
+      GPG_HOME: /tmp/gpgkey-dir
+
+    steps:
+      - name: 1. Checkout source repo
+        uses: actions/checkout@v4
+
+      - name: 2. Install tools
+        run: |
+          set -euo pipefail
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm --needed pacman-contrib curl git github-cli gnupg gawk tar xz zstd gzip
+
+      - name: 3. Download via pacman, Patch via meta.json, and Repack hyprland
+        run: |
+          set -euo pipefail
+
+          meta_file="${GITHUB_WORKSPACE}/${PKG_DIRS}/meta.json"
+          [[ -f "$meta_file" ]] || { echo "::error::File ${meta_file} tidak ditemukan."; exit 1; }
+
+          rm -rf "${PKG_WORK}" "${SRC_WORK}"
+          mkdir -p "${PKG_WORK}" "${SRC_WORK}/var/lib/pacman" "${SRC_WORK}/unpack"
+
+          pacman -Sy --noconfirm -r "${SRC_WORK}" --cachedir "${SRC_WORK}"
+          pacman -Sw --noconfirm -r "${SRC_WORK}" --cachedir "${SRC_WORK}" hyprland
+
+          pkg_src=$(find "${SRC_WORK}" -maxdepth 1 -type f -name 'hyprland-*.pkg.tar.*' ! -name '*.sig' | sort -V | tail -n1 || true)
+          [[ -n "$pkg_src" && -s "$pkg_src" ]] || { echo "::error::Paket hyprland tidak ditemukan."; exit 1; }
+
+          pkg_name=$(basename "$pkg_src")
+          case "$pkg_name" in
+            *.pkg.tar.zst) comp="zstd" ;;
+            *.pkg.tar.xz)  comp="xz" ;;
+            *.pkg.tar.gz)  comp="gzip" ;;
+            *) echo "::error::Format kompresi tidak didukung: ${pkg_name}"; exit 1 ;;
+          esac
+
+          tar -xf "$pkg_src" -C "${SRC_WORK}/unpack"
+
+          patched=0
+          while IFS=$'\t' read -r src_rel dst_abs; do
+            [[ -z "$src_rel" || -z "$dst_abs" ]] && continue
+            src_path="${GITHUB_WORKSPACE}/${PKG_DIRS}/${src_rel}"
+            [[ -f "$src_path" ]] || src_path="${GITHUB_WORKSPACE}/${src_rel}"
+            dst_rel="${dst_abs#/}"
+            dst_path="${SRC_WORK}/unpack/${dst_rel}"
+
+            [[ -f "$src_path" ]] || { echo "::error::Source file tidak ditemukan: ${src_rel} (dicek di ${PKG_DIRS}/ dan root repo)"; exit 1; }
+            mkdir -p "$(dirname "$dst_path")"
+            cp -f --preserve=timestamps "$src_path" "$dst_path"
+            echo "Replaced /${dst_rel} <= ${src_path#${GITHUB_WORKSPACE}/}"
+            patched=$((patched + 1))
+          done < <(
+            awk -F'"' '
+              /"[^"]+": *"[^"]+"/ {
+                key = $2
+                val = $4
+                gsub(/\\/, "", val)
+                print key "\t" val
+              }
+            ' "$meta_file"
+          )
+
+          [[ "$patched" -gt 0 ]] || { echo "::error::Tidak ada mapping valid di ${meta_file}."; exit 1; }
+          rm -f "${SRC_WORK}/unpack/.MTREE"
+
+          new_pkg="${PKG_WORK}/${pkg_name}"
+          case "$comp" in
+            zstd) tar -C "${SRC_WORK}/unpack" -cf - . | zstd -T0 -19 -o "$new_pkg" ;;
+            xz)   tar -C "${SRC_WORK}/unpack" -cf - . | xz -T0 -c > "$new_pkg" ;;
+            gzip) tar -C "${SRC_WORK}/unpack" -cf - . | gzip -9 -c > "$new_pkg" ;;
+          esac
+
+          {
+            echo "PKG_FILE=${new_pkg}"
+            echo "PKG_NAME=${pkg_name}"
+          } >> "$GITHUB_ENV"
+
+      - name: 4. Sign Package with GPG
+        env:
+          GPG_KEYS: ${{ secrets.PGPG_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          export GNUPGHOME="${GPG_HOME}"
+          rm -rf "${GNUPGHOME}"
+          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+          printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
+          gpgconf --kill gpg-agent || true
+
+          printf '%s\n' "$GPG_KEYS" | gpg --batch --import
+
+          sig_file="${PKG_FILE}.sig"
+          rm -f "${sig_file}"
+
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$GPG_PASS" \
+            --default-key "$GPG_UNIQ" \
+            --detach-sign --no-armor -o "$sig_file" "$PKG_FILE"
+
+          echo "SIG_FILE=${sig_file}" >> "$GITHUB_ENV"
+
+      - name: 5. Upload Into Release casteral
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+        run: |
+          set -euo pipefail
+
+          gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
+            gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
+              --title "IKARIA" \
+              --notes "Ikaria Chapter Packages Repository"
+
+          gh release upload "$REL_TAGS" "$PKG_FILE" "$SIG_FILE" \
+            --repo "$GIT_USER/$GIT_REPO" \
+            --clobber
+
+      - name: 6. Update Database ikaria in casteral
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          export GNUPGHOME="${GPG_HOME}"
+
+          page_dir="${RUNNER_TEMP}/casteral-pages"
+          db_work="${RUNNER_TEMP}/db-work"
+          rm -rf "$page_dir" "$db_work"
+          mkdir -p "$db_work"
+
+          git clone --branch "$GIT_BRAN" --depth 1 \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
+            "$page_dir"
+
+          mkdir -p "${page_dir}/${REL_TAGS}"
+          cp "${page_dir}/${REL_TAGS}/${DBS_NAME}" "${db_work}/" 2>/dev/null || true
+          cp "$PKG_FILE" "$SIG_FILE" "${db_work}/"
+
+          pushd "$db_work" >/dev/null
+          echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_NAME"
+          rm -f "$PKG_NAME" "$SIG_FILE"
+          popd >/dev/null
+
+          cp "${db_work}/${DBS_NAME}" "${page_dir}/${REL_TAGS}/${DBS_NAME}"
+          [[ -f "${db_work}/${DBS_NAME}.sig" ]] && cp "${db_work}/${DBS_NAME}.sig" "${page_dir}/${REL_TAGS}/${DBS_NAME}.sig"
+
+          git -C "$page_dir" config user.name "almuhdilkarim"
+          git -C "$page_dir" config user.email "null@yuros.org"
+          git -C "$page_dir" add "${REL_TAGS}/"
+
+          if git -C "$page_dir" diff --cached --quiet; then
+            echo "Nothing change at ${REL_TAGS} database"
+          else
+            git -C "$page_dir" commit -m "radova chapter ${REL_TAGS}: repack and add ${PKG_NAME}"
+            git -C "$page_dir" push origin "$GIT_BRAN"
+          fi
