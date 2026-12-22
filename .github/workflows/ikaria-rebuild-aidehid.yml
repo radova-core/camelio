@@ -32,7 +32,7 @@ jobs:
       SIGN_GNUPGHOME: /tmp/casteral-sign-gnupg
 
     steps:
-      - name: Checkout source repo
+      - name: 1. Checkout source repo
         uses: actions/checkout@v4
 
       - name: Stage packer PKGBUILD & install tools
@@ -49,7 +49,7 @@ jobs:
           mkdir -p "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
           cp -a "${src_pkg_dir}/." "${PKG_BUILD_DIR}/"
 
-      - name: Build aide package (--skippgpcheck)
+      - name: 2. Build Package (--skippgpcheck)
         run: |
           set -euo pipefail
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
@@ -64,7 +64,7 @@ jobs:
             SRCDEST="${src_dir}" makepkg -sf --skippgpcheck --noconfirm
           ' _ "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
 
-      - name: Sign package with personal PGP
+      - name: 3. Sign Package with GPG
         env:
           GPG_KEYS: ${{ secrets.PGPG_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
@@ -94,7 +94,7 @@ jobs:
             echo "SIG_FILE=$SIG_FILE"
           } >> "$GITHUB_ENV"
 
-      - name: Upload package & signature to casteral Releases
+      - name: 4. Upload Package To Release Repo
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
@@ -108,7 +108,7 @@ jobs:
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: Update ikaria database
+      - name: 5. Update Chapter Package Database
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
@@ -140,16 +140,27 @@ jobs:
           rm -f "$PKG_BASENAME" "${PKG_BASENAME}.sig"
           popd >/dev/null
 
-          rm -f "$PAGES_DIR/"ikaria.*
+          rm -f "$PAGES_DIR"/ikaria.*
           cp "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
 
-          cd "$PAGES_DIR"
-          git config user.name "almuhdilkarim"
-          git config user.email "null@yuros.org"
-          git add ikaria/
-          if git diff --cached --quiet; then
+          git -C "$PAGES_DIR" config user.name "almuhdilkarim"
+          git -C "$PAGES_DIR" config user.email "null@yuros.org"
+          git -C "$PAGES_DIR" add ikaria/
+          if git -C "$PAGES_DIR" diff --cached --quiet; then
             echo "Nothing change at ikaria.db"
           else
-            git commit -m "radova chapter ikaria: update db for ${PKG_BASENAME}"
-            git push origin "$GIT_BRAN"
+            git -C "$PAGES_DIR" commit -m "radova chapter ikaria: update db for ${PKG_BASENAME}"
+            git -C "$PAGES_DIR" push origin "$GIT_BRAN"
           fi
+
+      - name: 6. Upload Package to Release
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+        run: |
+          set -euo pipefail
+          test -f "$PKG_FILE"
+          test -f "$SIG_FILE"
+
+          gh release upload "$RELEASE_TAG" "$PKG_FILE" "$SIG_FILE" \
+            --repo "${GIT_USER}/${GIT_REPO}" \
+            --clobber

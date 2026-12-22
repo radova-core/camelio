@@ -26,12 +26,12 @@ jobs:
       SIGN_GNUPGHOME: /tmp/casteral-sign-gnupg
 
     steps:
-      - name: Reclaim runner disk space
+      - name: 1. Reclaim System Resource
         run: |
           set -euo pipefail
           rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
 
-      - name: Update system and install build dependencies
+      - name: 2. Preparing Builder System
         run: |
           set -euo pipefail
           pacman-key --init
@@ -39,13 +39,13 @@ jobs:
           pacman -Syu --noconfirm
           pacman -S --noconfirm git github-cli gnupg pacman-contrib bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
 
-      - name: Provision unprivileged build user
+      - name: 3. CProvision Unprivileged User
         run: |
           set -euo pipefail
           id builder >/dev/null 2>&1 || useradd -m builder
           echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 
-      - name: Clone Upstream Linux Kernel
+      - name: 4. Clone Upstream Kernel Source
         run: |
           su - builder -c '
             set -euo pipefail
@@ -81,7 +81,7 @@ jobs:
             EOF
           '
 
-      - name: Compile kernel packages
+      - name: 5. Compile Kernel Packages
         run: |
           su - builder -c '
             set -euo pipefail
@@ -89,7 +89,7 @@ jobs:
             yes "" | _EXT_CONFIG_PATH=/home/builder/radova-ikaria.cfg makepkg -s --noconfirm
           '
 
-      - name: Sign kernel packages with personal PGP
+      - name: 6. Sign Package with GPG
         env:
           GPG_KEYS: ${{ secrets.PGPG_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
@@ -121,7 +121,7 @@ jobs:
 
           test -n "$(ls -A /tmp/kernel-signed/*.pkg.tar.zst 2>/dev/null)"
 
-      - name: Upload Kernel To Release
+      - name: 7. Upload Package To Release Repo
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
@@ -135,7 +135,7 @@ jobs:
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: Update ikaria database
+      - name: 8. Update Chapater Database
         id: pkg
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
