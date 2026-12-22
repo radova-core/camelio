@@ -25,7 +25,7 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
-      PKG_DIRS: packer/rebuild/aide
+      PKG_DIRS: rebuild/aide
       DBS_NAME: ikaria.db.tar.zst
       PKG_WORK: /tmp/aide-build
       SRC_WORK: /tmp/aide-src

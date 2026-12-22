@@ -25,7 +25,7 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
-      PKG_DIRS: packer/rebuild/filesystem
+      PKG_DIRS: rebuild/filesystem
       DBS_NAME: ikaria.db.tar.zst
       SIGN_GNUPGHOME: /tmp/casteral-sign-gnupg
 
