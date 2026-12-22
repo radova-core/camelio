@@ -112,28 +112,29 @@ jobs:
 
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          chown -R builder:builder "$GITHUB_WORKSPACE"
+          chown -R builder:builder "${GITHUB_WORKSPACE}"
 
           mkdir -p /tmp/aide-src "${BUILDER_GNUPGHOME}"
           chown -R builder:builder /tmp/aide-src "${BUILDER_GNUPGHOME}"
 
-          su - builder -c '
+          su - builder -s /bin/bash -c '
             set -euo pipefail
-            export GNUPGHOME="${BUILDER_GNUPGHOME}"
-            chmod 700 \"\${GNUPGHOME}\"
+            export GNUPGHOME="$1"
+            pkg_dir="$2"
+            upstream_key="$3"
 
-            # Opsi 1: ambil dari keyserver; jika ada file lokal di repo, import dari sana saja
-            if [[ -f "${GITHUB_WORKSPACE}/${PKG_DIRS}/upstream-pgp.asc" ]]; then
-              gpg --batch --import "${GITHUB_WORKSPACE}/${PKG_DIRS}/upstream-pgp.asc"
+            chmod 700 "${GNUPGHOME}"
+
+            if [[ -f "${pkg_dir}/upstream-pgp.asc" ]]; then
+              gpg --batch --import "${pkg_dir}/upstream-pgp.asc"
             else
-              gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys "${UPSTREAM_PGP_KEY}" || \
-              gpg --batch --keyserver keyserver.ubuntu.com --recv-keys "${UPSTREAM_PGP_KEY}"
+              gpg --batch --keyserver hkps://keys.openpgp.org --recv-keys "${upstream_key}" || \
+              gpg --batch --keyserver keyserver.ubuntu.com --recv-keys "${upstream_key}"
             fi
 
-            cd "${GITHUB_WORKSPACE}/${PKG_DIRS}"
+            cd "${pkg_dir}"
             SRCDEST=/tmp/aide-src makepkg -sf --noconfirm
-          '
-
+          ' _ "${BUILDER_GNUPGHOME}" "${GITHUB_WORKSPACE}/${PKG_DIRS}" "${UPSTREAM_PGP_KEY}"
       - name: Sign package with personal PGP
         env:
           GPG_KEYS: ${{ secrets.PGPG_KEYS }}
