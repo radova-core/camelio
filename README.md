@@ -1,14 +1,13 @@
 # Camelio
-**Radova Linux Core System Repository**
+**IKARIA SYSTEM REPOSITORY**
 
-## IKARIA
 
-### kernel
+## kernel
  | package             |  maintainer      |  contributor      |
  | ------------------- | ---------------- | ----------------- |
  | Linux Radova Ikaria | al muhdil karim  |                   |
 
-### based
+## based
 | package                   |  Maintainer           | contributor      |
 | ------------------------- | --------------------- |----------------- |
 |  zsh                      | sultan fajar ramadhan |                  |
@@ -16,7 +15,7 @@
 |  pacman                   | al muhdil karim        |                  |
 |  firewalld                 | achmad baihaqi        |                  |
 
-### desktop
+## desktop
 | package                   |  Maintainer           | contributor      |
 | ------------------------- |---------------------- |----------------- |
 |  noctalia                 | muhammad haydar       |                  |
