@@ -106,17 +106,22 @@ jobs:
           cp -f "${OUT_DIR}/"* "${TARGET_DIR}/"
 
           if [[ -n "${GPG_KEYS:-}" && -n "${GPG_UNIQ:-}" ]]; then
-            mkdir -p "$GPG_HOME"
-            chmod 700 "$GPG_HOME"
-            printf '%s\n' "$GPG_PASS" | gpg --batch --import
-            echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
+            export GNUPGHOME="${GPG_HOME}"
+            rm -rf "${GNUPGHOME}"
+            mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+            printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
+            gpgconf --kill gpg-agent || true
+
+            printf '%s\n' "$GPG_KEYS" | gpg --batch --import
 
             for archive in "bamboo.db.tar.gz" "string.db.tar.gz"; do
               local_db="${TARGET_DIR}/${archive}"
+              sig_file="${TARGET_DIR}/${archive%.tar.gz}.sig"
+              rm -f "${sig_file}"
               gpg --batch --yes --pinentry-mode loopback \
-                --passphrase "${GPG_KEYS:-}" \
-                --detach-sign --local-user "$GPG_UNIQ" "$local_db"
-              cp -f "${local_db}.sig" "${TARGET_DIR}/${archive%.tar.gz}.sig"
+                --passphrase "${GPG_PASS:-}" \
+                --default-key "$GPG_UNIQ" \
+                --detach-sign --no-armor -o "$sig_file" "$local_db"
             done
           fi
 
@@ -127,6 +132,6 @@ jobs:
           if git -C "$PAGE_DIR" diff --cached --quiet; then
             echo "Nothing change at ${REL_TAGS} database"
           else
-            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: rebuild bamboo.db and string.db"
+            git -C "$PAGE_DIR" commit -m "radova chapter ${REL_TAGS}: rebuild bamboo.db and string.db"
             git -C "$PAGE_DIR" push origin "$GIT_BRAN"
           fi
