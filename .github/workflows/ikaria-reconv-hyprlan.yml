@@ -60,7 +60,7 @@ jobs:
             | sort -V | tail -n1 || true)
           [[ -n "$pkg_src" && -s "$pkg_src" ]] || { echo "::error::Paket hyprland tidak ditemukan."; exit 1; }
 
-          pkg_name=$(basename "$pkg_src-ikaria")
+          pkg_name=$(basename "$pkg_src")
           case "$pkg_name" in
             *.pkg.tar.zst) comp="zstd" ;;
             *.pkg.tar.xz)  comp="xz" ;;
