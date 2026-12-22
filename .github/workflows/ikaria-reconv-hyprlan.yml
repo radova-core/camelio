@@ -1,4 +1,4 @@
-name: Radova Package Build Hyprland
+name: Ikaria Reconv Hyprland
 
 on:
   push:
