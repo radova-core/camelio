@@ -81,9 +81,9 @@ jobs:
         run: |
           set -euo pipefail
 
-          export GPG_TEMP="${GPG_HOME}"
-          mkdir -p "${GPG_TEMP}" && chmod 700 "${GPG_TEMP}"
-          printf '%s\n' "allow-loopback-pinentry" > "${GPG_TEMP}/gpg-agent.conf"
+          export GNUPGHOME="${GPG_HOME}"
+          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+          printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
           gpgconf --kill gpg-agent || true
 
           printf '%s\n' "$GPG_KEYS" | gpg --batch --import
@@ -127,7 +127,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          export GPG_TEMP="${GPG_HOME}"
+          export GNUPGHOME="${GPG_HOME}"
 
           PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
           DTBS_DIR="${RUNNER_TEMP}/db-work"

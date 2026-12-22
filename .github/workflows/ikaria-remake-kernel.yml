@@ -84,7 +84,7 @@ jobs:
             builds_dir="$1"
             source_dir="$2"
             cd "${source_dir}"
-            yes "" | PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/"main.cfg makepkg -s --noconfirm
+            PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/"main.cfg makepkg -s --noconfirm < /dev/null
           ' _  ${PKG_WORK} "${SRC_WORK}"
           
 
@@ -96,10 +96,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          export GPG_TEMP="${GPG_HOME}"
-          rm -rf "${GPG_TEMP}"
-          mkdir -p "${GPG_TEMP}" && chmod 700 "${GPG_TEMP}"
-          printf '%s\n' "allow-loopback-pinentry" > "${GPG_TEMP}/gpg-agent.conf"
+          export GNUPGHOME="${GPG_HOME}"
+          rm -rf "${GNUPGHOME}"
+          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+          printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
           gpgconf --kill gpg-agent || true
 
           printf '%s\n' "$GPG_KEYS" | gpg --batch --import
@@ -143,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          export GPG_TEMP="${GPG_HOME}"
+          export GNUPGHOME="${GPG_HOME}"
 
           PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
           DTBS_DIR="${RUNNER_TEMP}/db-work"
