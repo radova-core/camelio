@@ -3,6 +3,7 @@
 pkgname="aide"
 pkgver=0.19.6
 pkgrel=1
+options=('!debug')
 pkgdesc="A file integrity checker and intrusion detection program"
 arch=("x86_64" "armv7h" "aarch64")
 url="https://aide.github.io/"
