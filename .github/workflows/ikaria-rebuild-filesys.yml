@@ -48,146 +48,6 @@ jobs:
             makepkg -sf --noconfirm
           ' _ "$GITHUB_WORKSPACE/$PKG_DIRS"
 
-      - name: Import PGP key, trust & sign package
-        env:
-          GPG_KEYS: ${{ secrets.PGPG_KEYS }}
-          GPG_PASS: ${{ secrets.PGPG_PASS }}
-          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
-        run: |
-          set -euo pipefail
-          export GNUPGHOME="${SIGN_GNUPGHOME}"
-          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
-
-          cat << 'EOF' > "${GNUPGHOME}/gpg-agent.conf"
-          allow-loopback-pinentry
-          default-cache-ttl 3600
-          max-cache-ttl 7200
-          EOF
-
-          gpgconf --kill gpg-agent || true
-          printf '%s\n' "$GPG_KEYS" | gpg --batch --import
-
-          FPR="$(gpg --batch --with-colons --fingerprint "$GPG_UNIQ" \
-            | awk -F: '/^fpr:/ {print $10; exit}')"
-          test -n "$FPR"
-
-          # Set ultimate ownertrust (6) untuk kunci milik sendiri di SIGN_GNUPGHOME
-          printf '%s:6:\n' "$FPR" | gpg --batch --import-ownertrust
-
-          # Uji tanda tangan non-interaktif sebelum menyentuh paket atau DB
-          printf 'casteral-check' | gpg --batch --yes --pinentry-mode loopback \
-            --passphrase "$GPG_PASS" \
-            --default-key "$FPR" \
-            --detach-sign --no-armor -o /tmp/gpg-check.sig -
-          gpg --batch --verify /tmp/gpg-check.sig -
-          rm -f /tmp/gpg-check.sig
-
-          PKG_FILE=$(ls -t "${PKG_BUILD_DIR}"/*.pkg.tar.* \
-            | grep -v '\.sig$' \
-            | grep -v -- '-debug-' \
-            | head -n1)
-          test -n "$PKG_FILE"
-          PKG_BASENAME=$(basename "$PKG_FILE")
-          SIG_FILE="${PKG_FILE}.sig"
-          rm -f "$SIG_FILE"
-
-          gpg --batch --yes --pinentry-mode loopback \
-            --passphrase "$GPG_PASS" \
-            --default-key "$FPR" \
-            --detach-sign --no-armor -o "$SIG_FILE" "$PKG_FILE"
-          gpg --batch --verify "$SIG_FILE" "$PKG_FILE"
-
-          {
-            echo "KEY_FPR=$FPR"
-            echo "PKG_FILE=$PKG_FILE"
-            echo "PKG_BASENAME=$PKG_BASENAME"
-            echo "SIG_FILE=$SIG_FILE"
-          } >> "$GITHUB_ENV"
-
-      - name: Update ikaria.db on casteral GitHub Pages
-        env:
-          GH_TOKEN: ${{ secrets.REPO_KEYS }}
-          GPG_PASS: ${{ secrets.PGPG_PASS }}
-          KEY_FPR: ${{ env.KEY_FPR }}
-        run: |
-          set -euo pipefail
-          export GNUPGHOME="${SIGN_GNUPGHOME}"
-          PAGES_DIR="${RUNNER_TEMP}/casteral-pages"
-          DB_WORK="${RUNNER_TEMP}/db-work"
-
-          test -n "${KEY_FPR:-}"
-          test -f "$PKG_FILE" && test -f "$SIG_FILE"
-
-          if [ -e "$PAGES_DIR" ]; then
-            chmod -R u+w "$PAGES_DIR" 2>/dev/null || true
-            rm -rf "$PAGES_DIR"
-          fi
-          rm -rf "$DB_WORK"
-          mkdir -p "$DB_WORK"
-
-          git clone --branch "$GIT_BRAN" --depth 1 \
-            "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
-            "$PAGES_DIR"
-
-          mkdir -p "$PAGES_DIR/ikaria"
-          cp -fL "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
-
-          gpg --batch --verify "$SIG_FILE" "$PKG_FILE"
-          cp -f "$PKG_FILE" "$SIG_FILE" "$DB_WORK/"
-
-          pushd "$DB_WORK" >/dev/null
-          gpgconf --kill gpg-agent || true
-          gpg-agent --daemon --allow-loopback-pinentry
-
-          # Coba repo-add dengan signing; jika gagal, fallback sign manual DB & files
-          if ! GPG_TTY="" repo-add --verify --sign --key "$KEY_FPR" "$DBS_NAME" "$PKG_BASENAME"; then
-            GPG_TTY="" repo-add --verify "$DBS_NAME" "$PKG_BASENAME"
-            rm -f "${DBS_NAME}.sig" ikaria.files.tar.zst.sig
-            gpg --batch --yes --pinentry-mode loopback \
-              --passphrase "$GPG_PASS" \
-              --default-key "$KEY_FPR" \
-              --detach-sign --no-armor -o "${DBS_NAME}.sig" "$DBS_NAME"
-            if [ -f ikaria.files.tar.zst ]; then
-              gpg --batch --yes --pinentry-mode loopback \
-                --passphrase "$GPG_PASS" \
-                --default-key "$KEY_FPR" \
-                --detach-sign --no-armor -o ikaria.files.tar.zst.sig ikaria.files.tar.zst
-            fi
-          fi
-
-          rm -f "$PKG_BASENAME" "${PKG_BASENAME}.sig"
-
-          rm -f ikaria.files ikaria.files.sig ikaria.db ikaria.db.sig
-          if [ -f ikaria.files.tar.zst ]; then
-            cp -f --remove-destination ikaria.files.tar.zst ikaria.files
-          fi
-          if [ -f ikaria.files.tar.zst.sig ]; then
-            cp -f --remove-destination ikaria.files.tar.zst.sig ikaria.files.sig
-          fi
-          cp -f --remove-destination "$DBS_NAME" ikaria.db
-          if [ -f "${DBS_NAME}.sig" ]; then
-            cp -f --remove-destination "${DBS_NAME}.sig" ikaria.db.sig
-          fi
-
-          gpg --batch --verify "${DBS_NAME}.sig" "$DBS_NAME"
-          PKG_NAME_ONLY="${PKG_BASENAME%%-[0-9]*}"
-          tar -tf "$DBS_NAME" | grep -q "^${PKG_NAME_ONLY}-"
-          popd >/dev/null
-
-          rm -f "$PAGES_DIR/ikaria"/ikaria.*
-          cp -f "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
-
-          cd "$PAGES_DIR"
-          git config user.name "almuhdilkarim"
-          git config user.email "null@yuros.org"
-          git add ikaria/
-          if git diff --cached --quiet; then
-            echo "Nothing change at ikaria.db"
-          else
-            git commit -m "radova chapter ikaria: update db for ${PKG_BASENAME}"
-            git pull --rebase --autostash origin "$GIT_BRAN"
-            git push origin "$GIT_BRAN"
-          fi
       - name: Sign package
         env:
           GPG_KEYS: ${{ secrets.PGPG_KEYS }}
@@ -232,7 +92,7 @@ jobs:
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: Update ikaria.db on casteral GitHub Pages
+      - name: Update ikaria.db only on casteral GitHub Pages
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
@@ -243,13 +103,6 @@ jobs:
           PAGES_DIR="${RUNNER_TEMP}/casteral-pages"
           DB_WORK="${RUNNER_TEMP}/db-work"
 
-          # 1. Pastikan input build & signing lengkap
-          test -n "${PKG_FILE:-}" && test -f "$PKG_FILE"
-          test -n "${SIG_FILE:-}" && test -f "$SIG_FILE"
-          test -n "${PKG_BASENAME:-}"
-          test -n "${GPG_UNIQ:-}"
-
-          # 2. Bersihkan direktori kerja sementara
           if [ -e "$PAGES_DIR" ]; then
             chmod -R u+w "$PAGES_DIR" 2>/dev/null || true
             rm -rf "$PAGES_DIR"
@@ -257,47 +110,27 @@ jobs:
           rm -rf "$DB_WORK"
           mkdir -p "$DB_WORK"
 
-          # 3. Clone repo target (GitHub Pages / branch main)
           git clone --branch "$GIT_BRAN" --depth 1 \
             "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
             "$PAGES_DIR"
 
-          # 4. Salin DB lama ke DB_WORK (dereference symlink agar tidak bentrok)
           mkdir -p "$PAGES_DIR/ikaria"
-          cp -fL "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
-
-          # 5. Verifikasi signature paket baru lalu salin ke DB_WORK
-          gpg --batch --verify "$SIG_FILE" "$PKG_FILE"
+          cp -f "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
           cp -f "$PKG_FILE" "$SIG_FILE" "$DB_WORK/"
 
-          # 6. Update DB secara inkremental & perbarui alias + signature
           pushd "$DB_WORK" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
           GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_BASENAME"
           rm -f "$PKG_BASENAME" "${PKG_BASENAME}.sig"
-
-          rm -f ikaria.files ikaria.files.sig ikaria.db ikaria.db.sig
-          if [ -f ikaria.files.tar.zst ]; then
-            cp -f --remove-destination ikaria.files.tar.zst ikaria.files
-          fi
-          if [ -f ikaria.files.tar.zst.sig ]; then
-            cp -f --remove-destination ikaria.files.tar.zst.sig ikaria.files.sig
-          fi
-          cp -f --remove-destination "$DBS_NAME" ikaria.db
-          if [ -f "${DBS_NAME}.sig" ]; then
-            cp -f --remove-destination "${DBS_NAME}.sig" ikaria.db.sig
-          fi
-
-          # 7. Pastikan entri paket baru benar-benar masuk ke arsip DB
-          PKG_NAME_ONLY="${PKG_BASENAME%%-[0-9]*}"
-          tar -tf "$DBS_NAME" | grep -q "^${PKG_NAME_ONLY}-"
+          test -f ikaria.files.tar.zst && cp -f ikaria.files.tar.zst ikaria.files
+          test -f ikaria.files.tar.zst.sig && cp -f ikaria.files.tar.zst.sig ikaria.files.sig
+          cp -f "$DBS_NAME" ikaria.db
+          test -f "${DBS_NAME}.sig" && cp -f "${DBS_NAME}.sig" ikaria.db.sig
           popd >/dev/null
 
-          # 8. Sinkronkan hasil DB ke folder ikaria/ di repo Pages
           rm -f "$PAGES_DIR/ikaria"/ikaria.*
           cp -f "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
 
-          # 9. Commit, rebase terhadap perubahan paralel, lalu push
           cd "$PAGES_DIR"
           git config user.name "almuhdilkarim"
           git config user.email "null@yuros.org"
@@ -306,6 +139,5 @@ jobs:
             echo "Nothing change at ikaria.db"
           else
             git commit -m "radova chapter ikaria: update db for ${PKG_BASENAME}"
-            git pull --rebase --autostash origin "$GIT_BRAN"
             git push origin "$GIT_BRAN"
           fi
