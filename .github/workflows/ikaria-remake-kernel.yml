@@ -2,6 +2,11 @@ name: Ikaria Rebuild Kernel
 
 on:
   workflow_dispatch:
+    inputs:
+      REL_TAGS:
+        description: 'Tag Release'
+        required: false
+        default: 'ikaria'
 
 permissions:
   contents: write
@@ -12,133 +17,197 @@ jobs:
     container:
       image: archlinux:base-devel
       options: --user root
+    env:
+      GIT_USER: radova-core
+      GIT_REPO: casteral
+      GIT_BRAN: main
+      REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
+      DBS_NAME: ikaria.db.tar.zst
+      SIGN_GNUPGHOME: /tmp/casteral-sign-gnupg
 
     steps:
       - name: Reclaim runner disk space
         run: |
-          # Remove pre-installed SDKs and toolchains to ensure sufficient workspace for kernel compilation
+          set -euo pipefail
           rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
 
       - name: Update system and install build dependencies
         run: |
-          # Synchronize package databases and upgrade base system
+          set -euo pipefail
+          pacman-key --init
+          pacman-key --populate archlinux
           pacman -Syu --noconfirm
-
-          # Install required toolchain, GitHub CLI, compression utilities, and kernel build dependencies
-          pacman -S --noconfirm git github-cli bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
+          pacman -S --noconfirm git github-cli gnupg pacman-contrib bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
 
       - name: Provision unprivileged build user
         run: |
-          # Create dedicated non-root user as required by Arch Linux's makepkg
-          useradd -m builder
+          set -euo pipefail
+          id builder >/dev/null 2>&1 || useradd -m builder
           echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
 
-      - name: Clone Linux-TKG and configure kernel profile
+      - name: Clone Upstream Linux Kernel
         run: |
-          su - builder -c "
-            # Perform shallow clone of the upstream Linux-TKG repository
+          su - builder -c '
+            set -euo pipefail
             git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git
 
-            # Generate external build configuration for Linux Radova (BORE scheduler, Zen 1 target)
-            cat << 'EOF' > /home/builder/radova-ikaria.cfg
-          _distro=\"Arch\"
-          _custom_pkgbase=\"linux-radova-ikaria\"
-          _cpusched=\"bore\"
-          _processor_opt=\"generic\"
-          _timer_freq=\"500\"
-          _default_cpu_gov=\"schedutil\"
-          _glitched_base=\"false\"
-          _modprobeddb=\"false\"
-          _menucfg=\"false\"
-          _user_patches=\"false\"
-          _NUKR=\"true\"
-          EOF
+            cat << "EOF" > /home/builder/radova-ikaria.cfg
+            _distro="Arch"
+            _custom_pkgbase="linux-radova-ikaria"
+            _cpusched="bore"
+            _processor_opt="generic"
+            _timer_freq="500"
+            _default_cpu_gov="schedutil"
+            _glitched_base="false"
+            _modprobeddb="false"
+            _menucfg="false"
+            _user_patches="false"
+            _NUKR="true"
+            EOF
 
-          # Apply CIS Benchmark kernel configuration fragment to disable legacy filesystems and attack surfaces
-          cat << 'EOF' > /home/builder/linux-tkg/security.myfrag
-          CONFIG_CRAMFS=n
-          CONFIG_VXFS_FS=n
-          CONFIG_JFFS2_FS=n
-          CONFIG_HFS_FS=n
-          CONFIG_HFSPLUS_FS=n
-          CONFIG_UDF_FS=n
-          CONFIG_IP_DCCP=n
-          CONFIG_IP_SCTP=n
-          CONFIG_RDS=n
-          CONFIG_TIPC=n
-          CONFIG_FIREWIRE=n
-          CONFIG_THUNDERBOLT=n
-          EOF
-          "
+            cat << "EOF" > /home/builder/linux-tkg/security.myfrag
+            CONFIG_CRAMFS=n
+            CONFIG_VXFS_FS=n
+            CONFIG_JFFS2_FS=n
+            CONFIG_HFS_FS=n
+            CONFIG_HFSPLUS_FS=n
+            CONFIG_UDF_FS=n
+            CONFIG_IP_DCCP=n
+            CONFIG_IP_SCTP=n
+            CONFIG_RDS=n
+            CONFIG_TIPC=n
+            CONFIG_FIREWIRE=n
+            CONFIG_THUNDERBOLT=n
+            EOF
+          '
 
       - name: Compile kernel packages
         run: |
-          su - builder -c "
-            cd linux-tkg
-            # Execute unattended package build using default interactive prompts
-            yes '' | _EXT_CONFIG_PATH=/home/builder/radova-ikaria.cfg makepkg -s --noconfirm
-          "
+          su - builder -c '
+            set -euo pipefail
+            cd /home/builder/linux-tkg
+            yes "" | _EXT_CONFIG_PATH=/home/builder/radova-ikaria.cfg makepkg -s --noconfirm
+          '
 
-      - name: Merge Pacman repository database
+      - name: Sign kernel packages with personal PGP
+        env:
+          GPG_KEYS: ${{ secrets.PGPG_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+          export GNUPGHOME="${SIGN_GNUPGHOME}"
+          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+          printf "%s\n" "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
+          gpgconf --kill gpg-agent || true
+          printf "%s\n" "$GPG_KEYS" | gpg --batch --import
+
+          mkdir -p /tmp/kernel-signed
+          rm -f /tmp/kernel-signed/*
+
+          for pkg in /home/builder/linux-tkg/*.pkg.tar.zst; do
+            case "$(basename "$pkg")" in
+              *-debug-*.pkg.tar.zst) continue ;;
+            esac
+            base="$(basename "$pkg")"
+            cp -f "$pkg" "/tmp/kernel-signed/${base}"
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "$GPG_PASS" \
+              --default-key "$GPG_UNIQ" \
+              --detach-sign --no-armor \
+              -o "/tmp/kernel-signed/${base}.sig" \
+              "/tmp/kernel-signed/${base}"
+          done
+
+          test -n "$(ls -A /tmp/kernel-signed/*.pkg.tar.zst 2>/dev/null)"
+
+      - name: Upload Kernel To Release
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+        run: |
+          set -euo pipefail
+          gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
+            gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
+              --title "Ikaria Packages" \
+              --notes "Linux Radova Chapter Ikaria Package Repository"
+
+          gh release upload "$REL_TAGS" /tmp/kernel-signed/*.pkg.tar.zst /tmp/kernel-signed/*.pkg.tar.zst.sig \
+            --repo "$GIT_USER/$GIT_REPO" \
+            --clobber
+
+      - name: Register Kernel Packages into ikaria.db
         id: pkg
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
-          GIT_USER: ${{ github.repository_owner }}
-          GIT_REPO: casteral
-          GIT_BRAN: main
-          REL_TAGS: ikaria
-          DBS_NAME: ikaria.db.tar.zst
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
           set -euo pipefail
+          export GNUPGHOME="${SIGN_GNUPGHOME}"
           PAGES_DIR="${RUNNER_TEMP}/casteral-pages"
           DB_WORK="${RUNNER_TEMP}/db-work"
 
-          rm -rf ./repo ./archive "$PAGES_DIR" "$DB_WORK"
-          mkdir -p ./repo ./archive "$DB_WORK"
+          rm -rf ./repo "$PAGES_DIR" "$DB_WORK"
+          mkdir -p ./repo "$DB_WORK"
 
-          # Stage newly built artifacts separately for the immutable versioned archive
-          cp /home/builder/linux-tkg/*.pkg.tar.zst ./archive/
-
-          # Pull existing ikaria.* database artifacts from casteral (branch/ikaria)
           git clone --branch "$GIT_BRAN" --depth 1 \
             "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
             "$PAGES_DIR"
+
           mkdir -p "$PAGES_DIR/ikaria"
-          cp "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
+          cp -f "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
 
-          # Pull existing kernel assets from release tag on casteral to preserve other variants
-          gh release download "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" --dir ./repo --clobber || true
+          # Ambil aset release yang sudah ada (termasuk aide) lalu timpa varian kernel baru
+          gh release download "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" --dir ./repo --clobber
+          rm -f ./repo/linux-radova-ikaria*.pkg.tar.zst ./repo/linux-radova-ikaria*.pkg.tar.zst.sig
+          cp -f /tmp/kernel-signed/*.pkg.tar.zst /tmp/kernel-signed/*.pkg.tar.zst.sig ./repo/
 
-          # Prune older builds of linux-radova-ikaria from the rolling repository
-          rm -f ./repo/linux-radova-ikaria*.pkg.tar.zst
-          cp ./archive/*.pkg.tar.zst ./repo/
+          mapfile -t KERNEL_PKGS < <(find ./repo -maxdepth 1 -name 'linux-radova-ikaria*.pkg.tar.zst' ! -name '*-debug-*' | sort)
+          test "${#KERNEL_PKGS[@]}" -gt 0
 
-          # Parse semantic version string from the compiled main kernel package artifact
-          PKG_FILE=$(basename "$(ls ./repo/linux-radova-ikaria-[0-9]*.pkg.tar.zst | grep -v headers | head -n 1)")
+          PKG_FILE=$(basename "$(printf '%s\n' "${KERNEL_PKGS[@]}" | grep -E '^.*/linux-radova-ikaria-[0-9]+' | grep -v -- '-headers-' | head -n 1)")
           PKG_VER=$(echo "$PKG_FILE" | sed -E 's/^linux-radova-ikaria-(.*)-(x86_64|any)\.pkg\.tar\.zst$/\1/')
           echo "version=linux-radova-ikaria-v${PKG_VER}" >> "$GITHUB_OUTPUT"
 
-          # Rebuild ikaria database in DB_WORK matching filesystem workflow naming
-          cp ./repo/*.pkg.tar.zst "$DB_WORK/"
+          # Verifikasi tanda tangan PGP setiap paket kernel sebelum masuk DB
+          for p in "${KERNEL_PKGS[@]}"; do
+            test -f "${p}.sig"
+            gpg --batch --verify "${p}.sig" "$p"
+            cp -f "$p" "${p}.sig" "$DB_WORK/"
+          done
+
           pushd "$DB_WORK" >/dev/null
-          rm -f ikaria.db* ikaria.files*
-          repo-add "$DBS_NAME" ./*.pkg.tar.zst
-          rm -f ./*.pkg.tar.zst
-          test -f ikaria.files.tar.zst && cp ikaria.files.tar.zst ikaria.files
-          cp "$DBS_NAME" ikaria.db
+          echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
+
+          # Hapus entri lama pkgbase kernel saja bila DB sudah ada (pertahankan aide & paket lain)
+          if [[ -f "$DBS_NAME" ]]; then
+            GPG_TTY="" repo-remove --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" \
+              linux-radova-ikaria linux-radova-ikaria-headers 2>/dev/null || true
+          fi
+
+          for p in "${KERNEL_PKGS[@]}"; do
+            base="$(basename "$p")"
+            GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$base"
+          done
+
+          rm -f ./*.pkg.tar.zst ./*.pkg.tar.zst.sig
+          test -f ikaria.files.tar.zst && cp -f ikaria.files.tar.zst ikaria.files
+          test -f ikaria.files.tar.zst.sig && cp -f ikaria.files.tar.zst.sig ikaria.files.sig
+          cp -f "$DBS_NAME" ikaria.db
+          test -f "${DBS_NAME}.sig" && cp -f "${DBS_NAME}.sig" ikaria.db.sig
           popd >/dev/null
 
-          # Sync merged ikaria database artifacts back to casteral/ikaria
           rm -f "$PAGES_DIR/ikaria"/ikaria.*
-          cp "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
-          cp "$DB_WORK"/ikaria.* ./repo/
+          cp -f "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
 
           pushd "$PAGES_DIR" >/dev/null
           git config user.name "almuhdilkarim"
           git config user.email "null@yuros.org"
           git add ikaria/
           if ! git diff --cached --quiet; then
-            git commit -m "radova chapter ikaria: merge kernel db for ${PKG_FILE}"
+            git commit -m "radova chapter ikaria: register kernel ${PKG_FILE}"
             git push origin "$GIT_BRAN"
+          else
+            echo "Nothing change at ikaria.db"
           fi
           popd >/dev/null
