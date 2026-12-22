@@ -1,4 +1,4 @@
-name: Ikaria Rebuild AIDE/HIDS
+name: Ikaria Rebuild AIDE/HID
 
 on:
   push:
