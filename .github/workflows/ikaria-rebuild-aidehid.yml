@@ -101,8 +101,8 @@ jobs:
           set -euo pipefail
           gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
             gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
-              --title "Ikaria Repository" \
-              --notes "Linux Radova Chapter Ikaria Group of Packages"
+              --title "IKARIA" \
+              --notes "Ikaria Chapter Packages Repository"
 
           gh release upload "$REL_TAGS" "$PKG_FILE" "$SIG_FILE" \
             --repo "$GIT_USER/$GIT_REPO" \
@@ -131,7 +131,7 @@ jobs:
             "$PAGES_DIR"
 
           mkdir -p "$PAGES_DIR/ikaria"
-          cp "$PAGES_DIR/"ikaria.* "$DB_WORK/" 2>/dev/null || true
+          cp "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
           cp "$PKG_FILE" "$SIG_FILE" "$DB_WORK/"
 
           pushd "$DB_WORK" >/dev/null
