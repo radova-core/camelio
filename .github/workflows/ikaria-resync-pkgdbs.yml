@@ -1,4 +1,4 @@
-name: Verapol Sync Arch Databases
+name: Ikaria Sync Databases
 
 on:
   schedule:
