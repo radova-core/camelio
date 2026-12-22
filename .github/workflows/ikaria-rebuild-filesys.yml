@@ -66,7 +66,7 @@ jobs:
             set -euo pipefail
             cd "$1"
             makepkg -sf --noconfirm
-          ' _ "$GITHUB_WORKSPACE/$PKG_DIRS"
+          ' _ "$PKG_WORK"
 
       - name: 4. Sign Package with GPG
         env:
