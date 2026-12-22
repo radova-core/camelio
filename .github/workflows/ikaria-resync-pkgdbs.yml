@@ -1,0 +1,131 @@
+name: Verapol Sync Arch Databases
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - "*"
+  workflow_dispatch:
+    inputs:
+      REL_TAGS:
+        description: "Tag Release"
+        required: false
+        default: "ikaria"
+
+permissions:
+  contents: read
+
+jobs:
+  sync-databases:
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    env:
+      GIT_USER: ${{ github.repository_owner || 'radova-core' }}
+      GIT_REPO: casteral
+      GIT_BRAN: main
+      GIT_KEYS: ${{ secrets.REPO_KEYS }}
+      REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
+      PKG_DIRS: rebuild/kernels
+      DBS_NAME: ikaria.db.tar.zst
+      PKG_WORK: /tmp/builds-dir
+      SRC_WORK: /tmp/source-dir
+      GPG_HOME: /tmp/gpgkey-dir
+
+    steps:
+      - name: Install tools
+        run: |
+          pacman -Syu --noconfirm --needed pacman-contrib curl git tar gzip gnupg
+
+      - name: Rebuild Database
+        run: |
+          set -euo pipefail
+          MIRRORS=(
+            "https://geo.mirror.pkgbuild.com"
+            "https://mirror.rackspace.com/archlinux"
+            "https://archlinux.mailtunnel.eu"
+          )
+
+          OUT_DIR="${RUNNER_TEMP}/out/${REL_TAGS}"
+          mkdir -p "$OUT_DIR"
+
+          sync_repo() {
+            local src_repo="$1"
+            local db_file="$2"
+            local tmp="${RUNNER_TEMP}/work/${src_repo}"
+            mkdir -p "$tmp"
+
+            local fetched=0
+            for base in "${MIRRORS[@]}"; do
+              local url="${base%/}/${src_repo}/os/x86_64/${src_repo}.db"
+              echo "Trying ${url}"
+              if curl -fsSL --connect-timeout 10 --max-time 60 --retry 2 --retry-delay 2 \
+                "$url" -o "${tmp}/${db_file}.tar.gz" && [[ -s "${tmp}/${db_file}.tar.gz" ]]; then
+                fetched=1
+                break
+              fi
+              rm -f "${tmp}/${db_file}.tar.gz"
+            done
+
+            if [[ "$fetched" -ne 1 ]]; then
+              echo "::error::Failed to fetch ${src_repo}.db from all mirrors."
+              exit 1
+            fi
+
+            cp -f "${tmp}/${db_file}.tar.gz" "${OUT_DIR}/${db_file}.tar.gz"
+            cp -f "${tmp}/${db_file}.tar.gz" "${OUT_DIR}/${db_file}"
+          }
+
+          sync_repo "core"  "bamboo.db"
+          sync_repo "extra" "string.db"
+
+      - name: Update Package Database
+        env:
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "${GIT_KEYS:-}" ]]; then
+            echo "::error::Secret REPO_KEYS is empty."
+            exit 1
+          fi
+
+          OUT_DIR="${RUNNER_TEMP}/out/${REL_TAGS}"
+          PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
+          TARGET_DIR="${PAGE_DIR}/${REL_TAGS}"
+
+          rm -rf "$PAGE_DIR"
+          git clone --branch "$GIT_BRAN" --depth 1 \
+            "https://x-access-token:${GIT_KEYS}@github.com/${GIT_USER}/${GIT_REPO}.git" \
+            "$PAGE_DIR"
+
+          mkdir -p "$TARGET_DIR"
+          cp -f "${OUT_DIR}/"* "${TARGET_DIR}/"
+
+          if [[ -n "${GPG_PASS:-}" && -n "${GPG_UNIQ:-}" ]]; then
+            mkdir -p "$GPG_HOME"
+            chmod 700 "$GPG_HOME"
+            printf '%s\n' "$GPG_PASS" | gpg --batch --import
+            echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
+
+            for archive in "bamboo.db.tar.gz" "string.db.tar.gz"; do
+              local_db="${TARGET_DIR}/${archive}"
+              gpg --batch --yes --pinentry-mode loopback \
+                --passphrase "${GPG_PASS:-}" \
+                --detach-sign --local-user "$GPG_UNIQ" "$local_db"
+              cp -f "${local_db}.sig" "${TARGET_DIR}/${archive%.tar.gz}.sig"
+            done
+          fi
+
+          git -C "$PAGE_DIR" config user.name "almuhdilkarim"
+          git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
+          git -C "$PAGE_DIR" add "${REL_TAGS}/"
+
+          if git -C "$PAGE_DIR" diff --cached --quiet; then
+            echo "Nothing change at ${REL_TAGS} database"
+          else
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: rebuild bamboo.db and string.db"
+            git -C "$PAGE_DIR" push origin "$GIT_BRAN"
+          fi

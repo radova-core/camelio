@@ -19,7 +19,7 @@ jobs:
   radova-package-build:
     runs-on: ubuntu-latest
     container:
-      image: archlinux:base-devel
+      image: archlinux:latest
     env:
       GIT_USER: ${{ github.repository_owner || 'radova-core' }}
       GIT_REPO: casteral
@@ -45,7 +45,7 @@ jobs:
           #-- install dev packages
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm pacman-contrib git github-cli gnupg ca-certificates
+          pacman -Syu --noconfirm base-devel pacman-contrib git github-cli gnupg ca-certificates
           
           #-- directory validation
           src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"

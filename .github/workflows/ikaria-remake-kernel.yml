@@ -15,7 +15,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     container:
-      image: archlinux:base-devel
+      image: archlinux:latest
       options: --user root
     env:
       GIT_USER: ${{ github.repository_owner || 'radova-core' }}
@@ -36,19 +36,19 @@ jobs:
         run: |
           set -euo pipefail
 
-          echo "#-- reclaim space"
+          echo "#--[2.1] reclaim space"
           rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
 
-          echo "#-- install dev packages" 
+          echo "#--[2.2] install dev packages" 
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm pacman-contrib git github-cli gnupg ca-certificates bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
+          pacman -Syu --noconfirm base-devel pacman-contrib git github-cli gnupg ca-certificates bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
 
-          echo "#-- prepare directory"
+          echo "#--[2.3] prepare directory"
           rm -rf "${PKG_WORK}" "${SRC_WORK}"
           mkdir -p "${PKG_WORK}" "${SRC_WORK}"
 
-          echo "#-- create builder user"
+          echo "#--[2.4] create builder user"
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${SRC_WORK}"
@@ -57,12 +57,15 @@ jobs:
         run: |
           set -euo pipefail
 
+          echo "#--[3.1] Check configuration file"
           test -f "${PKG_DIRS}/main.cfg"
           test -f "${PKG_DIRS}/secs.frag"
 
+          echo "#--[3.2] Install configuration file"
           install -d -m 755 -o builder -g builder "${PKG_WORK}"
           install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg" "${PKG_WORK}/main.cfg"
 
+          echo "#--[3.3] Clone Repository Source"
           su - builder -c '
             set -euo pipefail
             builds_dir="$1"
@@ -72,8 +75,10 @@ jobs:
             rm -rf /tmp/linux-tkg-src
           ' _ "${PKG_WORK}" "${SRC_WORK}"
 
+          echo "#--[3.4] Security Patching Fragment"
           install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${SRC_WORK}/"secs.myfrag
 
+          echo "#--[3.5] Kernel Compiling Process"
           su - builder -c '
             set -euo pipefail
             builds_dir="$1"
