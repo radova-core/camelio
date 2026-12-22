@@ -21,15 +21,15 @@ jobs:
     container:
       image: archlinux:base-devel
     env:
-      GIT_USER: ${{ github.repository_owner }}
+      GIT_USER: ${{ github.repository_owner || 'radova-core' }}
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
       PKG_DIRS: rebuild/aide
       DBS_NAME: ikaria.db.tar.zst
-      PKG_WORK: /tmp/aide-build
-      SRC_WORK: /tmp/aide-src
-      GPG_HOME: /tmp/casteral-sign-gnupg
+      PKG_WORK: /tmp/builds-dir
+      SRC_WORK: /tmp/source-dir
+      GPG_HOME: /tmp/gpgkey-dir
 
     steps:
       - name: 1. Checkout Source repo
@@ -38,23 +38,29 @@ jobs:
       - name: 2. Prepare Build System
         run: |
           set -euo pipefail
+
+          #-- install dev packages 
           pacman-key --init
           pacman-key --populate archlinux
           pacman -Syu --noconfirm base-devel pacman-contrib git gnupg github-cli ca-certificates
 
+          #-- directory validation
           src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
           test -f "${src_pkg_dir}/PKGBUILD"
 
+          #-- prepare directory
           rm -rf "${PKG_WORK}" "${SRC_WORK}"
           mkdir -p "${PKG_WORK}" "${SRC_WORK}"
           cp -a "${src_pkg_dir}/." "${PKG_WORK}/"
 
-      - name: 3. Build Package Skip PGP
-        run: |
-          set -euo pipefail
+          #-- create builder user
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          chown -R builder:builder "${GITHUB_WORKSPACE}" "${PKG_WORK}" "${SRC_WORK}"
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${SRC_WORK}"
+
+      - name: 3. Build Package AUR SKIP
+        run: |
+          set -euo pipefail
 
           su - builder -s /bin/bash -c '
             set -euo pipefail
@@ -71,6 +77,7 @@ jobs:
           GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
           set -euo pipefail
+
           export GPG_TEMP="${GPG_HOME}"
           mkdir -p "${GPG_TEMP}" && chmod 700 "${GPG_TEMP}"
           printf '%s\n' "allow-loopback-pinentry" > "${GPG_TEMP}/gpg-agent.conf"
@@ -99,6 +106,7 @@ jobs:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
           set -euo pipefail
+
           gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
             gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
               --title "IKARIA" \
@@ -115,7 +123,9 @@ jobs:
           GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
           set -euo pipefail
+
           export GPG_TEMP="${GPG_HOME}"
+
           PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
           DTBS_DIR="${RUNNER_TEMP}/db-work"
 
@@ -123,6 +133,7 @@ jobs:
             chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
             rm -rf "$PAGE_DIR"
           fi
+
           rm -rf "$DTBS_DIR"
           mkdir -p "$DTBS_DIR"
 
@@ -140,14 +151,15 @@ jobs:
           rm -f "$PKG_NAME" "${PKG_NAME}.sig"
           popd >/dev/null
 
-          rm -f "$PAGE_DIR"/ikaria.*
+          rm -f "$PAGE_DIR/ikaria"/ikaria.*
           cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
 
           git -C "$PAGE_DIR" config user.name "almuhdilkarim"
           git -C "$PAGE_DIR" config user.email "null@yuros.org"
           git -C "$PAGE_DIR" add ikaria/
+
           if git -C "$PAGE_DIR" diff --cached --quiet; then
-            echo "Nothing change at ikaria.db"
+            echo "Nothing change at ikaria database"
           else
             git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${PKG_NAME}"
             git -C "$PAGE_DIR" push origin "$GIT_BRAN"
