@@ -48,10 +48,6 @@ jobs:
           rm -rf "${PKG_WORK}" "${SRC_WORK}"
           mkdir -p "${PKG_WORK}" "${SRC_WORK}"
 
-          echo "#-- directory validation"
-          test -d "${GITHUB_WORKSPACE}/${PKG_WORK}"
-          test -d "${GITHUB_WORKSPACE}/${SRC_WORK}"
-
           echo "#-- create builder user"
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
