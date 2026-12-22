@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  build-publish-db:
+  radova-package-build:
     runs-on: ubuntu-latest
     container:
       image: archlinux:base-devel
@@ -94,7 +94,7 @@ jobs:
             echo "SIG_FILE=$SIG_FILE"
           } >> "$GITHUB_ENV"
 
-      - name: 5. Upload Package Repo Release
+      - name: 5. Upload Into Repo Release
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
