@@ -55,7 +55,9 @@ jobs:
           pacman -Sy --noconfirm -r "${SRC_WORK}" --cachedir "${SRC_WORK}"
           pacman -Sw --noconfirm -r "${SRC_WORK}" --cachedir "${SRC_WORK}" hyprland
 
-          pkg_src=$(find "${SRC_WORK}" -maxdepth 1 -type f -name 'hyprland-*.pkg.tar.*' ! -name '*.sig' | sort -V | tail -n1 || true)
+          pkg_src=$(find "${SRC_WORK}" -maxdepth 1 -type f ! -name '*.sig' \
+            | grep -E '/hyprland-[0-9][^/]*\.pkg\.tar\.(zst|xz|gz)$' \
+            | sort -V | tail -n1 || true)
           [[ -n "$pkg_src" && -s "$pkg_src" ]] || { echo "::error::Paket hyprland tidak ditemukan."; exit 1; }
 
           pkg_name=$(basename "$pkg_src")
