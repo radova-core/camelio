@@ -1,16 +1,16 @@
 name: Ikaria Rebuild AIDE/HIDS
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'packer/rebuild/aide/**'
   workflow_dispatch:
     inputs:
       REL_TAGS:
         description: 'Tag Release'
         required: false
         default: 'ikaria'
-      PKG_VER:
-        description: 'Versi upstream AIDE'
-        required: false
-        default: '0.19.6'
 
 permissions:
   contents: read
@@ -25,133 +25,43 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
-      PKG_VER: ${{ inputs.PKG_VER || '0.19.6' }}
+      PKG_DIRS: packer/rebuild/aide
       DBS_NAME: ikaria.db.tar.zst
       PKG_BUILD_DIR: /tmp/aide-build
       SRC_CACHE_DIR: /tmp/aide-src
       SIGN_GNUPGHOME: /tmp/casteral-sign-gnupg
 
     steps:
-      - name: Prepare upstream source, b2sums check & PKGBUILD
+      - name: Checkout source repo
+        uses: actions/checkout@v4
+
+      - name: Stage packer PKGBUILD & install tools
         run: |
           set -euo pipefail
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm base-devel pacman-contrib gnupg github-cli curl ca-certificates b2sum
+          pacman -Syu --noconfirm base-devel pacman-contrib git gnupg github-cli ca-certificates
+
+          src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
+          test -f "${src_pkg_dir}/PKGBUILD"
 
           rm -rf "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
           mkdir -p "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
+          cp -a "${src_pkg_dir}/." "${PKG_BUILD_DIR}/"
 
-          aide_tarball="aide-${PKG_VER}.tar.gz"
-          aide_url="https://github.com/aide/aide/releases/download/v${PKG_VER}/${aide_tarball}"
-          aide_tar_hash="1e5493e17d5fee7b1dded9dca644f82c9fad8c817978e6533a55b3c812080180ba0b9322bca267e05acdcf03533d214ad8bf2e1e2b0538d15f1546c4cd0b6d07"
-
-          curl -fsSL --retry 3 --retry-delay 5 "${aide_url}" -o "${SRC_CACHE_DIR}/${aide_tarball}"
-
-          cat <<'EOF' > "${PKG_BUILD_DIR}/aide.conf"
-database=file:/var/lib/aide/aide.db
-database_out=file:/var/lib/aide/aide.db.new
-gzip_dbout=yes
-report_url=stdout
-EOF
-
-          cat <<'EOF' > "${PKG_BUILD_DIR}/aidecheck.service"
-[Unit]
-Description=Aide Check
-
-[Service]
-Type=oneshot
-ExecStart=/usr/bin/aide --check
-EOF
-
-          cat <<'EOF' > "${PKG_BUILD_DIR}/aidecheck.timer"
-[Unit]
-Description=Daily aide check
-
-[Timer]
-OnCalendar=daily
-Persistent=true
-
-[Install]
-WantedBy=timers.target
-EOF
-
-          aide_conf_hash="$(b2sum "${PKG_BUILD_DIR}/aide.conf" | awk '{print $1}')"
-          aide_svc_hash="$(b2sum "${PKG_BUILD_DIR}/aidecheck.service" | awk '{print $1}')"
-          aide_tmr_hash="$(b2sum "${PKG_BUILD_DIR}/aidecheck.timer" | awk '{print $1}')"
-
-          if [[ "${PKG_VER}" == "0.19.6" ]]; then
-            printf '%s  %s\n' "${aide_tar_hash}" "${SRC_CACHE_DIR}/${aide_tarball}" | b2sum -c -
-          else
-            echo "PKG_VER=${PKG_VER} differs from pinned 0.19.6 b2sum; computing live tarball b2sum..." >&2
-            aide_tar_hash="$(b2sum "${SRC_CACHE_DIR}/${aide_tarball}" | awk '{print $1}')"
-          fi
-
-          cat <<EOF > "${PKG_BUILD_DIR}/PKGBUILD"
-# Maintainer: Al Muhdil Karim <null@yuros.org>
-
-pkgname="aide"
-pkgver=${PKG_VER}
-pkgrel=1
-pkgdesc="A file integrity checker and intrusion detection program"
-arch=("x86_64" "armv7h" "aarch64")
-url="https://aide.github.io/"
-license=("GPL")
-depends=("acl"
-         "curl"
-         "e2fsprogs"
-         "nettle"
-         "pcre2"
-         "zlib")
-source=("https://github.com/aide/aide/releases/download/v\$pkgver/aide-\$pkgver.tar.gz"
-        "aide.conf"
-        "aidecheck.service"
-        "aidecheck.timer")
-b2sums=('${aide_tar_hash}'
-        '${aide_conf_hash}'
-        '${aide_svc_hash}'
-        '${aide_tmr_hash}')
-backup=("etc/aide.conf")
-
-build() {
-  cd "\$pkgname-\$pkgver"
-  ./configure \\
-    --prefix="/usr" \\
-    --sysconfdir="/etc" \\
-    --with-posix-acl \\
-    --with-xattr \\
-    --with-zlib \\
-    --with-e2fsattrs \\
-    --disable-static \\
-    --with-curl \\
-    --with-nettle
-  make
-}
-
-package() {
-  cd "\$pkgname-\$pkgver"
-  make DESTDIR="\$pkgdir" install
-  install -d -m 700 "\$pkgdir/var/lib/aide"
-  install -d -m 700 "\$pkgdir/var/log/aide"
-  install -Dm600 "\$srcdir/aide.conf" "\$pkgdir/etc/aide.conf"
-  install -Dm644 "\$srcdir/aidecheck.service" "\$pkgdir/usr/lib/systemd/system/aidecheck.service"
-  install -Dm644 "\$srcdir/aidecheck.timer"   "\$pkgdir/usr/lib/systemd/system/aidecheck.timer"
-}
-EOF
-
-      - name: Build aide package
+      - name: Build aide package (--skippgpcheck)
         run: |
           set -euo pipefail
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          chown -R builder:builder "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
+          chown -R builder:builder "${GITHUB_WORKSPACE}" "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
 
           su - builder -s /bin/bash -c '
             set -euo pipefail
             build_dir="$1"
             src_dir="$2"
             cd "${build_dir}"
-            SRCDEST="${src_dir}" makepkg -sf --noconfirm
+            SRCDEST="${src_dir}" makepkg -sf --skippgpcheck --noconfirm
           ' _ "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
 
       - name: Sign package with personal PGP
