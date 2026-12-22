@@ -129,7 +129,7 @@ jobs:
 
           cd "$PAGES_DIR"
           git config user.name "almuhdilkarim"
-          git config user.email "almuhdilkarim2@gmail.com"
+          git config user.email "null@yuros.org"
           git add ikaria/
           if git diff --cached --quiet; then
             echo "Nothing change at ikaria.db"
