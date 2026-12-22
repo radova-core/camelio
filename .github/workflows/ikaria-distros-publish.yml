@@ -1,4 +1,4 @@
-name: Update Distro Release
+name: Update Ikaira OS Release
 
 on:
   workflow_dispatch:
