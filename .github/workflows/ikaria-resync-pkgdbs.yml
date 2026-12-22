@@ -82,6 +82,7 @@ jobs:
 
       - name: Update Package Database
         env:
+          GPG_KEYS: ${{ secrets.PGPG_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
           GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
@@ -104,7 +105,7 @@ jobs:
           mkdir -p "$TARGET_DIR"
           cp -f "${OUT_DIR}/"* "${TARGET_DIR}/"
 
-          if [[ -n "${GPG_PASS:-}" && -n "${GPG_UNIQ:-}" ]]; then
+          if [[ -n "${GPG_KEYS:-}" && -n "${GPG_UNIQ:-}" ]]; then
             mkdir -p "$GPG_HOME"
             chmod 700 "$GPG_HOME"
             printf '%s\n' "$GPG_PASS" | gpg --batch --import
@@ -113,7 +114,7 @@ jobs:
             for archive in "bamboo.db.tar.gz" "string.db.tar.gz"; do
               local_db="${TARGET_DIR}/${archive}"
               gpg --batch --yes --pinentry-mode loopback \
-                --passphrase "${GPG_PASS:-}" \
+                --passphrase "${GPG_KEYS:-}" \
                 --detach-sign --local-user "$GPG_UNIQ" "$local_db"
               cp -f "${local_db}.sig" "${TARGET_DIR}/${archive%.tar.gz}.sig"
             done
