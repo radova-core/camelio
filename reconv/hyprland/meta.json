@@ -1,6 +1,6 @@
 {
-  "assets/wall-0.png": "/usr/share/hypr/wall-0.png",
-  "assets/wall-1.png": "/usr/share/hypr/wall-1.png",
-  "assets/wall-2.png": "/usr/share/hypr/wall-2.png",
-  "config/hyprland.lua": "/usr/share/hypr/hyprland.lua"
+  "wall-0.png": "/usr/share/hypr/wall-0.png",
+  "wall-1.png": "/usr/share/hypr/wall-1.png",
+  "wall-2.png": "/usr/share/hypr/wall-2.png",
+  "hyprland.lua": "/usr/share/hypr/hyprland.lua"
 }
