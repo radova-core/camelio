@@ -27,9 +27,9 @@ jobs:
       REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
       PKG_DIRS: packer/rebuild/aide
       DBS_NAME: ikaria.db.tar.zst
-      PKG_BUILD_DIR: /tmp/aide-build
-      SRC_CACHE_DIR: /tmp/aide-src
-      SIGN_GNUPGHOME: /tmp/casteral-sign-gnupg
+      PKG_WORK: /tmp/aide-build
+      SRC_WORK: /tmp/aide-src
+      GPG_HOME: /tmp/casteral-sign-gnupg
 
     steps:
       - name: 1. Checkout Source repo
@@ -45,16 +45,16 @@ jobs:
           src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
           test -f "${src_pkg_dir}/PKGBUILD"
 
-          rm -rf "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
-          mkdir -p "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
-          cp -a "${src_pkg_dir}/." "${PKG_BUILD_DIR}/"
+          rm -rf "${PKG_WORK}" "${SRC_WORK}"
+          mkdir -p "${PKG_WORK}" "${SRC_WORK}"
+          cp -a "${src_pkg_dir}/." "${PKG_WORK}/"
 
       - name: 3. Build Package Skip PGP
         run: |
           set -euo pipefail
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          chown -R builder:builder "${GITHUB_WORKSPACE}" "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
+          chown -R builder:builder "${GITHUB_WORKSPACE}" "${PKG_WORK}" "${SRC_WORK}"
 
           su - builder -s /bin/bash -c '
             set -euo pipefail
@@ -62,7 +62,7 @@ jobs:
             src_dir="$2"
             cd "${build_dir}"
             SRCDEST="${src_dir}" makepkg -sf --skippgpcheck --noconfirm
-          ' _ "${PKG_BUILD_DIR}" "${SRC_CACHE_DIR}"
+          ' _ "${PKG_WORK}" "${SRC_WORK}"
 
       - name: 4. Sign Package with GPG
         env:
@@ -71,15 +71,15 @@ jobs:
           GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
           set -euo pipefail
-          export GNUPGHOME="${SIGN_GNUPGHOME}"
-          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
-          printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
+          export GPG_TEMP="${GPG_HOME}"
+          mkdir -p "${GPG_TEMP}" && chmod 700 "${GPG_TEMP}"
+          printf '%s\n' "allow-loopback-pinentry" > "${GPG_TEMP}/gpg-agent.conf"
           gpgconf --kill gpg-agent || true
 
           printf '%s\n' "$GPG_KEYS" | gpg --batch --import
 
-          PKG_FILE=$(ls -t "${PKG_BUILD_DIR}"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
-          PKG_BASENAME=$(basename "$PKG_FILE")
+          PKG_FILE=$(ls -t "${PKG_WORK}"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
+          PKG_NAME=$(basename "$PKG_FILE")
           SIG_FILE="${PKG_FILE}.sig"
           rm -f "${SIG_FILE}"
 
@@ -90,7 +90,7 @@ jobs:
 
           {
             echo "PKG_FILE=$PKG_FILE"
-            echo "PKG_BASENAME=$PKG_BASENAME"
+            echo "PKG_NAME=$PKG_NAME"
             echo "SIG_FILE=$SIG_FILE"
           } >> "$GITHUB_ENV"
 
@@ -115,40 +115,40 @@ jobs:
           GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
         run: |
           set -euo pipefail
-          export GNUPGHOME="${SIGN_GNUPGHOME}"
-          PAGES_DIR="${RUNNER_TEMP}/casteral-pages"
-          DB_WORK="${RUNNER_TEMP}/db-work"
+          export GPG_TEMP="${GPG_HOME}"
+          PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
+          DTBS_DIR="${RUNNER_TEMP}/db-work"
 
-          if [ -e "$PAGES_DIR" ]; then
-            chmod -R u+w "$PAGES_DIR" 2>/dev/null || true
-            rm -rf "$PAGES_DIR"
+          if [ -e "$PAGE_DIR" ]; then
+            chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
+            rm -rf "$PAGE_DIR"
           fi
-          rm -rf "$DB_WORK"
-          mkdir -p "$DB_WORK"
+          rm -rf "$DTBS_DIR"
+          mkdir -p "$DTBS_DIR"
 
           git clone --branch "$GIT_BRAN" --depth 1 \
             "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
-            "$PAGES_DIR"
+            "$PAGE_DIR"
 
-          mkdir -p "$PAGES_DIR/ikaria"
-          cp "$PAGES_DIR/ikaria"/ikaria.* "$DB_WORK/" 2>/dev/null || true
-          cp "$PKG_FILE" "$SIG_FILE" "$DB_WORK/"
+          mkdir -p "$PAGE_DIR/ikaria"
+          cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
+          cp "$PKG_FILE" "$SIG_FILE" "$DTBS_DIR/"
 
-          pushd "$DB_WORK" >/dev/null
+          pushd "$DTBS_DIR" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
-          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_BASENAME"
-          rm -f "$PKG_BASENAME" "${PKG_BASENAME}.sig"
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_NAME"
+          rm -f "$PKG_NAME" "${PKG_NAME}.sig"
           popd >/dev/null
 
-          rm -f "$PAGES_DIR"/ikaria.*
-          cp "$DB_WORK"/ikaria.* "$PAGES_DIR/ikaria/"
+          rm -f "$PAGE_DIR"/ikaria.*
+          cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
 
-          git -C "$PAGES_DIR" config user.name "almuhdilkarim"
-          git -C "$PAGES_DIR" config user.email "null@yuros.org"
-          git -C "$PAGES_DIR" add ikaria/
-          if git -C "$PAGES_DIR" diff --cached --quiet; then
+          git -C "$PAGE_DIR" config user.name "almuhdilkarim"
+          git -C "$PAGE_DIR" config user.email "null@yuros.org"
+          git -C "$PAGE_DIR" add ikaria/
+          if git -C "$PAGE_DIR" diff --cached --quiet; then
             echo "Nothing change at ikaria.db"
           else
-            git -C "$PAGES_DIR" commit -m "radova chapter ikaria: update db for ${PKG_BASENAME}"
-            git -C "$PAGES_DIR" push origin "$GIT_BRAN"
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${PKG_NAME}"
+            git -C "$PAGE_DIR" push origin "$GIT_BRAN"
           fi
