@@ -1,6 +1,10 @@
 name: Ikaria Builds Linux Kernel
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'rebuild/kernels/**'
   workflow_dispatch:
     inputs:
       REL_TAGS:
@@ -63,7 +67,9 @@ jobs:
 
           echo "#--[3.2] Install configuration file"
           install -d -m 755 -o builder -g builder "${PKG_WORK}"
+          install -m 755 -o builder -g builder "$PKG_DIRS/name.sh"  "${PKG_WORK}/name.sh"
           install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg" "${PKG_WORK}/main.cfg"
+          
 
           echo "#--[3.3] Clone Repository Source"
           su - builder -c '
@@ -76,7 +82,7 @@ jobs:
           ' _ "${PKG_WORK}" "${SRC_WORK}"
 
           echo "#--[3.4] Security Patching Fragment"
-          install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${SRC_WORK}/"secs.myfrag
+          install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${SRC_WORK}/"secs.frag
 
           echo "#--[3.5] Kernel Compiling Process"
           su - builder -c '
@@ -84,13 +90,17 @@ jobs:
             builds_dir="$1"
             source_dir="$2"
             cd "${source_dir}"
-            # remove orphan localversion* file
-            rm -f localversion*
-            # remove -dirty strip
-            sed -i "s/-dirty//g" scripts/setlocalversion 2>/dev/null || true
-            # start kernel compiling
-            PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/"main.cfg makepkg -s --noconfirm < /dev/null
-          ' _  ${PKG_WORK} "${SRC_WORK}"
+
+            cp -f "${builds_dir}/main.cfg" "${source_dir}/customization.cfg"
+
+            PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/main.cfg" \
+              makepkg -so --noconfirm
+
+            "${builds_dir}/name.sh" "${source_dir}" "linux-radova-ikaria"
+
+            PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/main.cfg" \
+              makepkg -ef --noconfirm
+          ' _ "${PKG_WORK}" "${SRC_WORK}"
           
 
       - name: 4. Sign Package with GPG
