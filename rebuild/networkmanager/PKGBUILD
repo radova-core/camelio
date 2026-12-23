@@ -185,10 +185,11 @@ package() {
 # See "man 5 NetworkManager.conf" for details.
 END
 
-  install -Dm644 /dev/stdin etc/NetworkManager/conf.d/wifi_backend.conf <<END
+  cat << 'EOF' > etc/NetworkManager/conf.d/wifi_backend.conf
 [device]
 wifi.backend=iwd
-END
+EOF
+  chmod 644 etc/NetworkManager/conf.d/wifi_backend.conf
 
   # packaged configuration
   install -Dm644 /dev/stdin usr/lib/NetworkManager/conf.d/20-connectivity.conf <<END
