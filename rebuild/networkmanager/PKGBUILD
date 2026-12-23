@@ -156,6 +156,7 @@ package_networkmanager() {
     glib2
     glibc
     iproute2
+    iwd
     jansson
     libbpf
     libgcc
@@ -171,7 +172,6 @@ package_networkmanager() {
     readline
     slang
     systemd-libs
-    wpa_supplicant
   )
   optdepends=(
     'bluez: Bluetooth support'
@@ -204,14 +204,14 @@ package_networkmanager() {
 # Configuration file for NetworkManager.
 # See "man 5 NetworkManager.conf" for details.
 END
-  install -Dm644 "${srcdir}/wifi_backend.conf" etc/NetworkManager/conf.d/wifi_backend.conf
-
 
   # packaged configuration
   install -Dm644 /dev/stdin usr/lib/NetworkManager/conf.d/20-connectivity.conf <<END
 [connectivity]
 uri=http://ping.archlinux.org/nm-check.txt
 END
+
+  install -Dm644 "${srcdir}/wifi_backend.conf" usr/lib/NetworkManager/conf.d/wifi_backend.conf
 
   shopt -s globstar
 
