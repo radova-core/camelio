@@ -206,7 +206,6 @@ package() {
     install -Dm644 "${_upstream}/README.md" \
         "${pkgdir}/usr/share/doc/${pkgname}/README.md"
 
-    # Install hanya plugin screen_recorder dari repo resmi
     if [[ -d "${srcdir}/official-plugins/screen_recorder" ]]; then
         install -d "${pkgdir}/usr/share/radova/plugins"
         cp -r --no-preserve=ownership \

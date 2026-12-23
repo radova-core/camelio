@@ -3,15 +3,10 @@
 # [appearance] scheme, theme_mode, corner_radius_scale, font_family
 # [appearance.palette] full color role table, [appearance.wallpaper]/[appearance.wallpapers.<connector>]
 # [output] layout/transforms/scales
-[appearance]
-hide_logo = true
-scheme = "Synced"
 
-    [appearance.wallpaper]
-    path = "/usr/share/noctalia-greeter/radova-wallpaper-greeter.png"
-    fill_mode = "crop"
-
-
+[appearance.wallpaper]
+path = "/usr/share/noctalia-greeter/radova-wallpaper-greeter.png"
+fill_mode = "crop"
 
 [session]
 last = "Niri"
