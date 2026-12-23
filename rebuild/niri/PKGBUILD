@@ -65,6 +65,8 @@ prepare() {
 	# and https://github.com/niri-wm/niri/pull/4916
 	patch -Np1 -i "${srcdir}/switch_to_libdisplay-info-rs_0.4.0_fork.patch"
 
+	cp -f "${srcdir}/config.kdl" resources/default-config.kdl
+
 	cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
@@ -113,4 +115,7 @@ package() {
 
 	install -Dm 644 "${srcdir}/config.kdl" "${pkgdir}/etc/skel/.config/niri/config.kdl"
 	install -Dm 644 "${srcdir}/noctalia.kdl" "${pkgdir}/etc/skel/.config/niri/noctalia.kdl"
+
+	install -Dm 644 "${srcdir}/config.kdl" "${pkgdir}/etc/niri/config.kdl"
+	install -Dm 644 "${srcdir}/noctalia.kdl" "${pkgdir}/etc/niri/noctalia.kdl"
 }
