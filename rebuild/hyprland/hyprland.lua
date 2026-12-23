@@ -1,4 +1,4 @@
--- GALIUM DESKTOP HYPRLAND .
+-- GALIUM DESKTOP HYPRLAND.
 -- Refer to the wiki for more information.
 -- https://wiki.hypr.land/Configuring/Start/
 
