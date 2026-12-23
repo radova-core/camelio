@@ -1,0 +1,212 @@
+
+# Maintainer: Muhammad Haydar Ilham Kamil <kamilhaydar03@gmail.com>
+# Based on the official Arch Linux noctalia PKGBUILD
+# (Peter Jung, Robin Candau, Noctalia Team)
+
+pkgname=noctalia
+_upstream=noctalia
+pkgver=5.7.0
+pkgrel=1
+pkgdesc='Noctalia desktop shell for Wayland with Radova branding and custom setup wizard'
+arch=('x86_64')
+url='https://github.com/noctalia-dev/noctalia'
+license=('MIT')
+
+depends=(
+    'bash'
+    'cairo'
+    'curl'
+    'fontconfig'
+    'freetype2'
+    'glib2'
+    'glibc'
+    'harfbuzz'
+    'hicolor-icon-theme'
+    'jemalloc'
+    'libgcc'
+    'libglvnd'
+    'libical'
+    'libjxl'
+    'libpipewire'
+    'libqalculate'
+    'librsvg'
+    'libsecret'
+    'libsndfile'
+    'libsodium'
+    'libstdc++'
+    'libwebp'
+    'libwireplumber'
+    'libxkbcommon'
+    'libxml2'
+    'md4c'
+    'pam'
+    'polkit'
+    'pango'
+    'sdbus-cpp'
+    'tomlplusplus'
+    'wayland'
+    'gpu-screen-recorder'
+)
+
+makedepends=(
+    'meson'
+    'nlohmann-json'
+    'stb'
+    'wayland-protocols'
+	'git'
+)
+
+checkdepends=(
+    'pipewire'
+    'ttf-dejavu'
+)
+
+optdepends=(
+    "ddcutil: monitor brightness control"
+    "power-profiles-daemon: power profile management"
+    "upower: battery and power device integration"
+)
+
+_configs=(
+    settings.toml
+    dock.toml
+    bar.toml
+    shell.toml
+    lockscreen.toml
+    plugins.toml
+)
+
+_plugins_ref="${NOCTALIA_PLUGINS_REF:-}"
+
+source=(
+    "git+${url}.git#tag=v${pkgver}?signed"
+    "official-plugins::git+https://github.com/noctalia-dev/official-plugins.git${_plugins_ref}"
+    'setup_wizard_panel.cpp'
+    'setup_wizard_panel.h'
+    'noctalia.svg'
+    'noctalia-wallpaper.png'
+    "${_configs[@]}"
+)
+
+sha256sums=('8d637d4e053f56fc20a5373b219bf11006740b6b55fbeb85874fc69a41ede956'
+            'SKIP'
+            '7f4c094b2a59cf32dcf6db369f3c15050778004a209a8b5c44b0c6fdfecd1b49'
+            'a172135698a823f4a7e5a35747dfdc68802946745e7a799c1362f83f6af67f09'
+            'a5165b8caf93c45b1af1a8f3178e43ac1d3f78131e3dc370b1b7f128f33bf93a'
+            'ba02f0f301daa461f6ab8f3a5dd17a16d294717493948f5443a828b1b815b3a8'
+            '7eaee53b99f79fa4908cda560ddf59060ebc294a4e24d904388c8b8e826237b0'
+            '29b98934f4f67253971fa4de4cdf9c49cbebe689af89d279ca9bdfb83fbad183'
+            'b8fd9072a1bfcab7bb7ab2a4845597fb893e21bbb17ccd836cbe2eff5e290bf4'
+            '1313df475a5a2fcc599aece215e555daa4fb037a4f5b84af2f1f995c7f1b24b5'
+            '876ead5691bc9a8d8db77f6fdf90f10d5b1dc42484b4c6a5aac52a509fdb08f1'
+            '650216f85ac6c44d48e843cdaa5d334ec430d813f65d31984f93d80d5b071693')
+
+validpgpkeys=(
+    5ED4FA03AA76CA17D2D50CEC19AE90196D0BA986
+    4F5283A4B2B96ED8FE4E3E38C07C158BA51C22AA
+)
+
+backup=(
+    'etc/xdg/noctalia/settings.toml'
+    'etc/xdg/noctalia/dock.toml'
+    'etc/xdg/noctalia/bar.toml'
+    'etc/xdg/noctalia/shell.toml'
+    'etc/xdg/noctalia/lockscreen.toml'
+    'etc/xdg/noctalia/plugins.toml'
+)
+
+prepare() {
+    local src="${srcdir}/${_upstream}"
+
+    echo "==> Applying Radova customization"
+
+    # Setup wizard
+    install -Dm644 "${srcdir}/setup_wizard_panel.cpp" \
+        "${src}/src/shell/setup_wizard/setup_wizard_panel.cpp"
+
+    install -Dm644 "${srcdir}/setup_wizard_panel.h" \
+        "${src}/src/shell/setup_wizard/setup_wizard_panel.h"
+
+    # Assets
+    install -Dm644 "${srcdir}/noctalia.svg" \
+        "${src}/assets/noctalia.svg"
+
+    install -Dm644 "${srcdir}/noctalia-wallpaper.png" \
+        "${src}/assets/noctalia-wallpaper.png"
+
+    # Translation branding
+    find "${src}/assets/translations" -type f \
+        -exec sed -i \
+        -e 's/Noctalia/Radova/g' \
+        -e 's/NOCTALIA/RADOVA/g' {} +
+
+    echo "==> Radova customization applied"
+}
+
+
+build() {
+    echo "building ${_upstream}"
+    arch-meson "${_upstream}" build
+    meson compile -C build
+
+    for shell in bash fish zsh; do
+        "./build/${_upstream}" completions "${shell}" > "${shell}-completion"
+    done
+}
+
+check() {
+    echo "running tests"
+    export NOCTALIA_APP_ASSETS_DIR="${srcdir}/${_upstream}/assets"
+    export NOCTALIA_LIBRARY_ASSETS_DIR="${srcdir}/${_upstream}/lib/assets"
+
+    XDG_CONFIG_DIRS=/nonexistent XDG_DATA_DIRS=/nonexistent meson test -C build --print-errorlogs
+}
+
+package() {
+    echo "installing ${_upstream}"
+    meson install -C build --destdir "${pkgdir}"
+
+    # Rebrand desktop entries
+    if [[ -d "${pkgdir}/usr/share/applications" ]]; then
+        find "${pkgdir}/usr/share/applications" -name '*.desktop' \
+            -exec sed -i \
+            -e '/^\(Name\|GenericName\|Comment\)\(\[[^]]*\]\)\?=/s/Noctalia/Radova/g' \
+            -e '/^\(Name\|GenericName\|Comment\)\(\[[^]]*\]\)\?=/s/NOCTALIA/RADOVA/g' {} +
+    fi
+
+    # Shell completions
+    install -Dm644 bash-completion \
+        "${pkgdir}/usr/share/bash-completion/completions/${_upstream}"
+
+    install -Dm644 fish-completion \
+        "${pkgdir}/usr/share/fish/vendor_completions.d/${_upstream}.fish"
+
+    install -Dm644 zsh-completion \
+        "${pkgdir}/usr/share/zsh/site-functions/_${_upstream}"
+
+    # Documentation
+    install -Dm644 "${_upstream}/LICENSE" \
+        "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+
+    install -Dm644 "${_upstream}/README.md" \
+        "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+
+    # Install hanya plugin screen_recorder dari repo resmi
+    if [[ -d "${srcdir}/official-plugins/screen_recorder" ]]; then
+        install -d "${pkgdir}/usr/share/radova/plugins"
+        cp -r --no-preserve=ownership \
+            "${srcdir}/official-plugins/screen_recorder" \
+            "${pkgdir}/usr/share/radova/plugins/"
+    else
+        error "plugin not found"
+        return 1
+    fi
+
+    # Radova configuration
+    local cfg
+    for cfg in "${_configs[@]}"; do
+        install -Dm644 \
+            "${srcdir}/${cfg}" \
+            "${pkgdir}/etc/xdg/noctalia/${cfg}"
+    done
+}
