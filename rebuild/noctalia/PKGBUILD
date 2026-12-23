@@ -77,16 +77,24 @@ _configs=(
     plugins.toml
 )
 
+_wallpaper=(
+    wall0.png
+    wall1.png
+    wall2.png
+)
+
 _plugins_ref="${NOCTALIA_PLUGINS_REF:-}"
 
 source=(
-    "git+${url}.git#tag=v${pkgver}"
+    "git+${url}.git#tag=v${pkgver}?signed"
     "official-plugins::git+https://github.com/noctalia-dev/official-plugins.git${_plugins_ref}"
     'setup_wizard_panel.cpp'
     'setup_wizard_panel.h'
     'noctalia.svg'
     'noctalia-wallpaper.png'
     "${_configs[@]}"
+    "${_wallpaper[@]}"
+    "icon.png"
 )
 
 sha256sums=('8d637d4e053f56fc20a5373b219bf11006740b6b55fbeb85874fc69a41ede956'
@@ -95,12 +103,16 @@ sha256sums=('8d637d4e053f56fc20a5373b219bf11006740b6b55fbeb85874fc69a41ede956'
             'a172135698a823f4a7e5a35747dfdc68802946745e7a799c1362f83f6af67f09'
             'a5165b8caf93c45b1af1a8f3178e43ac1d3f78131e3dc370b1b7f128f33bf93a'
             'ba02f0f301daa461f6ab8f3a5dd17a16d294717493948f5443a828b1b815b3a8'
-            '7eaee53b99f79fa4908cda560ddf59060ebc294a4e24d904388c8b8e826237b0'
+            '09bf12bba1bb3d851925b5e39d04308835445fc647c54c0b0d3efd09b77fc4e2'
             '29b98934f4f67253971fa4de4cdf9c49cbebe689af89d279ca9bdfb83fbad183'
-            'b8fd9072a1bfcab7bb7ab2a4845597fb893e21bbb17ccd836cbe2eff5e290bf4'
+            '4efe90335d876c88ff422eb55ff9691aa49b06777de9519c939b3bd70231583a'
             '1313df475a5a2fcc599aece215e555daa4fb037a4f5b84af2f1f995c7f1b24b5'
             '876ead5691bc9a8d8db77f6fdf90f10d5b1dc42484b4c6a5aac52a509fdb08f1'
-            '650216f85ac6c44d48e843cdaa5d334ec430d813f65d31984f93d80d5b071693')
+            '650216f85ac6c44d48e843cdaa5d334ec430d813f65d31984f93d80d5b071693'
+            '5004520267ac7e7dea85a614276d946ff86aeaa7c20346f1114a3c76942d15a7'
+            '1a1988433af6f7de77eafd219e0f6d010ac09017c369876807427f0b158205a6'
+            '9c7a2e6ec2d811152651bd70095c05ce14aeb7de8fc429813c1b870ad9a0fd74'
+            'd025aa7c47e4c65c701684700e77d69f7367d3cc9ed2b081fe11162ab3909229')
 
 validpgpkeys=(
     5ED4FA03AA76CA17D2D50CEC19AE90196D0BA986
@@ -211,5 +223,15 @@ package() {
         install -Dm644 \
             "${srcdir}/${cfg}" \
             "${pkgdir}/etc/xdg/noctalia/${cfg}"
+    done
+
+    install -Dm644 "${srcdir}/icon.png" \
+        "${pkgdir}/usr/share/icons/hicolor/32x32/apps/noctalia.png"
+
+    local wlp
+    for wlp in "${_wallpaper[@]}"; do
+        install -Dm644 \
+            "${srcdir}/${wlp}" \
+            "${pkgdir}/usr/share/noctalia/wallpapers/${wlp}"
     done
 }

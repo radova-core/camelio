@@ -27,7 +27,7 @@ backup=("etc/greetd/config.toml"
         "etc/greetd/niri.kdl"
         "etc/pam.d/greetd")
 _archive="greetd-$pkgver"
-source=("_archive.tar.gz::url/archive/$pkgver.tar.gz"
+source=("$_archive.tar.gz::url/archive/$pkgver.tar.gz"
         "$pkgbase.sysusers"
         "$pkgbase.pam"
 		"config.toml"
