@@ -1,0 +1,218 @@
+# Maintainer: Sultan Fajar Ramadhan <sultan@radova.org>
+
+pkgbase=firewalld
+pkgname=('firewalld' 'python-firewall' 'firewall-config' 'firewall-applet' 'firewalld-test')
+pkgver=2.5.2
+pkgrel=2
+url="https://firewalld.org"
+arch=('any')
+license=('GPL-2.0-or-later')
+makedepends=('docbook-xsl' 'git' 'intltool' 'python' 'iptables')
+source=("git+https://github.com/firewalld/firewalld.git#tag=v${pkgver}"
+        'firewalld-sysconfigdir.patch'
+        'fix_gettext_macros_path.patch'
+        'fix_gettext_domain.patch')
+sha256sums=('cc9286db442cbaa9c2c0c6d73126ddbd9397199af8943e37960981e34eb04b2b'
+            '3b2e00f67680c2e620804eb28620d7370b4096851bcb5f6fec22460a21941ad9'
+            '49f793aeaf2e87c834c734b37dc926c9579cc2ec0782e5fe297ee286df6c7ef6'
+            'ead062334024680698aa3065bf1122b874e5dc9db41b504dcdc3befabeac1e09')
+validpgpkeys=(
+  '761B55DEA6846BAB1894F5716EC88A1555260147' # Sultan Fajar Ramadhan <sultan@radova.org>
+)
+
+_step() {
+	local desc="$1" status
+	shift
+	msg "Starting: $desc..." >&2
+	if "$@"; then
+		msg2 "SUCCESS: $desc completed." >&2
+	else
+		status=$?
+		error "FAILED: $desc encountered an error (exit code $status)." >&2
+		return "$status"
+	fi
+}
+
+prepare() {
+	msg "Starting firewalld source preparation..."
+	cd "${pkgbase}" || { error "FAILED: Unable to enter ${pkgbase} directory."; return 1; }
+
+	# Use '/etc/conf.d' rather than '/etc/sysconfig'
+	_step "Applying firewalld-sysconfigdir.patch" \
+		patch -Np1 -i "${srcdir}/firewalld-sysconfigdir.patch" || return $?
+	# Fix gettext's macros path
+	_step "Applying fix_gettext_macros_path.patch" \
+		patch -Np1 -i "${srcdir}/fix_gettext_macros_path.patch" || return $?
+	# Fix gettext domain
+	_step "Applying fix_gettext_domain.patch" \
+		patch -Np1 -i "${srcdir}/fix_gettext_domain.patch" || return $?
+
+	_step "Running autogen.sh" \
+		env NOCONFIGURE=true ./autogen.sh || return $?
+
+	msg2 "SUCCESS: firewalld source preparation completed."
+}
+
+build() {
+	msg "Starting firewalld build process..."
+	cd "${pkgbase}" || { error "FAILED: Unable to enter ${pkgbase} directory."; return 1; }
+
+	_step "Configuring firewalld build options" \
+		./configure \
+			--prefix=/usr \
+			--localstatedir=/var \
+			--sbindir=/usr/bin \
+			--sysconfdir=/etc \
+			--disable-schemas-compile \
+			--disable-sysconfig || return $?
+
+	_step "Compiling firewalld" \
+		make || return $?
+
+	# Install to a temporary / fake installation path to separate files in split packages
+	_step "Installing files to temporary fakeinstall staging directory" \
+		make DESTDIR="${srcdir}/fakeinstall" install || return $?
+
+	msg2 "SUCCESS: firewalld build completed."
+}
+
+_install() {
+	# Custom function to move files to each split packages
+	local src f dir
+	for src; do
+		f="${src#fakeinstall/}"
+		dir="${pkgdir}/${f%/*}"
+		install -dm 755 "${dir}" || return $?
+		# use copy so a new file is created and fakeroot can track properties such as setuid
+		cp -av "${src}" "${dir}/" || return $?
+		rm -rf "${src}" || return $?
+	done
+}
+
+package_firewalld() {
+	pkgdesc="Firewall daemon with D-Bus interface (Radova Linux hardened public zone)"
+	depends=('glib2' 'python-firewall' 'python-capng')
+	optdepends=('bash-completion: bash completion'
+		    'networkmanager: NetworkManager support'
+		    'polkit: privileged actions'
+		    'firewall-config: Graphical user interface for firewallD configuration'
+		    'firewall-applet: Systray applet for firewallD'
+		    'firewalld-test: firewallD test suite')
+	backup=('etc/conf.d/firewalld'
+	        'etc/firewalld/firewalld.conf'
+	        'etc/firewalld/zones/public.xml')
+	install="${pkgbase}.install"
+
+	msg "Starting firewalld main package installation..."
+
+	_step "Installing firewalld configuration, binaries, services, and locale files" \
+		_install \
+			fakeinstall/etc/conf.d/firewalld \
+			fakeinstall/etc/firewalld/* \
+			fakeinstall/etc/logrotate.d/firewalld \
+			fakeinstall/etc/modprobe.d/firewalld-sysctls.conf \
+			fakeinstall/usr/bin/firewall-cmd \
+			fakeinstall/usr/bin/firewall-offline-cmd \
+			fakeinstall/usr/lib/firewalld/* \
+			fakeinstall/usr/lib/systemd/system/firewalld.service \
+			fakeinstall/usr/bin/firewalld \
+			fakeinstall/usr/share/dbus-1/system.d/FirewallD.conf \
+			fakeinstall/usr/share/bash-completion/completions/firewall-cmd \
+			fakeinstall/usr/share/zsh/site-functions/_firewalld \
+			fakeinstall/usr/share/locale/* \
+			fakeinstall/usr/share/man/man1/firewall-cmd.1 \
+			fakeinstall/usr/share/man/man1/firewall-offline-cmd.1 \
+			fakeinstall/usr/share/man/man1/firewalld.1 \
+			fakeinstall/usr/share/man/man5/* \
+			fakeinstall/usr/share/polkit-1/* || return $?
+
+	# Enforce hardened public zone: keep only SSH service and remove all other services
+	msg "Starting: Configuring hardened /etc/firewalld/zones/public.xml (SSH only)..."
+	if install -Dm644 /dev/stdin "${pkgdir}/etc/firewalld/zones/public.xml" <<'EOF'
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Public</short>
+  <description>For use in public areas. You do not trust the other computers on networks to not harm your computer. Only selected incoming connections are accepted.</description>
+  <service name="ssh"/>
+  <forward/>
+</zone>
+EOF
+	then
+		msg2 "SUCCESS: Hardened /etc/firewalld/zones/public.xml (SSH only) installed."
+	else
+		error "FAILED: Could not write /etc/firewalld/zones/public.xml."
+		return 1
+	fi
+
+	msg2 "SUCCESS: firewalld main package installation completed."
+}
+
+package_python-firewall() {
+	pkgdesc="Python bindings for firewallD"
+	depends=('python' 'python-dbus' 'python-gobject' 'nftables')
+
+	msg "Starting python-firewall package installation..."
+	_step "Installing python-firewall modules" \
+		_install fakeinstall/usr/lib/python*/* || return $?
+
+	_step "Compiling Python bytecode (standard)" \
+		python -m compileall -d /usr/lib "${pkgdir}/usr/lib" || return $?
+	_step "Compiling Python bytecode (optimized)" \
+		python -O -m compileall -d /usr/lib "${pkgdir}/usr/lib" || return $?
+
+	msg2 "SUCCESS: python-firewall package installation completed."
+}
+
+package_firewall-config() {
+	pkgdesc="Graphical user interface for firewallD configuration"
+	depends=('firewalld' 'gtk3' 'hicolor-icon-theme')
+
+	msg "Starting firewall-config package installation..."
+	_step "Installing firewall-config GUI files" \
+		_install \
+			fakeinstall/usr/bin/firewall-config \
+			fakeinstall/usr/share/applications/firewall-config.desktop \
+			fakeinstall/usr/share/firewalld/firewall-config.glade \
+			fakeinstall/usr/share/firewalld/gtk3_chooserbutton.py \
+			fakeinstall/usr/share/firewalld/gtk3_niceexpander.py \
+			fakeinstall/usr/share/glib-2.0/schemas/org.fedoraproject.FirewallConfig.gschema.xml \
+			fakeinstall/usr/share/icons/hicolor/*/apps/firewall-config.png \
+			fakeinstall/usr/share/icons/hicolor/*/apps/firewall-config.svg \
+			fakeinstall/usr/share/man/man1/firewall-config.1 \
+			fakeinstall/usr/share/metainfo/org.firewalld.firewall-config.metainfo.xml || return $?
+
+	msg2 "SUCCESS: firewall-config package installation completed."
+}
+
+package_firewall-applet() {
+	pkgdesc="Systray applet for firewallD"
+	depends=('firewalld' 'firewall-config' 'libnotify' 'python-pyqt6' 'hicolor-icon-theme')
+	optdepends=('nm-connection-editor: change connection zones')
+
+	msg "Starting firewall-applet package installation..."
+	_step "Installing firewall-applet files" \
+		_install \
+			fakeinstall/etc/firewall/applet.conf \
+			fakeinstall/etc/xdg/autostart/firewall-applet.desktop \
+			fakeinstall/usr/bin/firewall-applet \
+			fakeinstall/usr/share/icons/hicolor/*/apps/firewall-applet*.png \
+			fakeinstall/usr/share/icons/hicolor/*/apps/firewall-applet*.svg \
+			fakeinstall/usr/share/man/man1/firewall-applet.1 || return $?
+
+	msg2 "SUCCESS: firewall-applet package installation completed."
+}
+
+package_firewalld-test() {
+	pkgdesc="FirewallD test suite"
+	depends=('firewalld')
+
+	msg "Starting firewalld-test package installation..."
+	_step "Installing firewalld testsuite files" \
+		_install fakeinstall/usr/share/firewalld/testsuite/* || return $?
+
+	# make sure there are no files left to install
+	_step "Verifying no leftover files remain in fakeinstall" \
+		bash -c 'find fakeinstall -depth -print0 | xargs -0 rmdir' || return $?
+
+	msg2 "SUCCESS: firewalld-test package installation completed."
+}

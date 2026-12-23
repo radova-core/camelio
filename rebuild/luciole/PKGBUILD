@@ -1,0 +1,168 @@
+# Maintainer: Sultan Fajar Ramadhan <sultan@radova.org>
+
+pkgname=file-manager
+pkgver=1.2.0
+pkgrel=1
+pkgdesc='Luciole file manager with Radova desktop branding'
+arch=('x86_64')
+url="https://github.com/noctalia-dev/luciole"
+license=('MIT')
+provides=('luciole')
+conflicts=('luciole' 'luciole-radova')
+replaces=('luciole-radova')
+depends=(
+	'acl'
+	'adwaita-icon-theme'
+	'cairo'
+	'curl'
+	'dconf'
+	'fontconfig'
+	'freetype2'
+	'gdk-pixbuf2'
+	'glib2'
+	'glibc'
+	'gsettings-desktop-schemas'
+	'gvfs'
+	'harfbuzz'
+	'hicolor-icon-theme'
+	'libarchive'
+	'libgcc'
+	'libglvnd'
+	'libpng'
+	'librsvg'
+	'libstdc++'
+	'libxkbcommon'
+	'libxml2'
+	'pango'
+	'shared-mime-info'
+	'tomlplusplus'
+	'wayland'
+	'xz'
+)
+makedepends=(
+  'gcc'
+  'meson>=1.1'
+  'ninja'
+  'nlohmann-json'
+  'pkgconf'
+  'stb'
+  'tomlplusplus'
+  'wayland-protocols>=1.49'
+)
+checkdepends=(
+	'ffmpeg'
+	'poppler'
+	'7zip'
+)
+optdepends=(
+	"ffmpeg: video and audio thumbnails and metadata"
+	"ffmpegthumbnailer: filmstrip edges on video thumbnails"
+	"poppler: PDF thumbnails and metadata"
+	"7zip: encrypted 7z archives"
+	"gvfs-smb: SMB network locations"
+	"gvfs-dnssd: WebDAV and DNS-SD network discovery"
+	"gvfs-mtp: MTP support for phones and media devices"
+	"gvfs-afc: AFC support for iPhones and iPads"
+	"glib-networking: secure WebDAV (TLS)"
+	"xdg-terminal-exec: automatic terminal selection"
+	"xdg-desktop-portal: use Luciole as the Open and Save file picker"
+)
+options=('!debug' '!lto')
+source=(
+  "luciole-source.tar.gz::https://github.com/noctalia-dev/luciole/archive/refs/tags/v${pkgver}.tar.gz"
+)
+sha256sums=('129c5b0073b920964cb254d49a4f365b8891a1c38d558cb1e902275323160e08')
+validpgpkeys=(
+  '761B55DEA6846BAB1894F5716EC88A1555260147' # Sultan Fajar Ramadhan <sultan@radova.org>
+)
+
+_app_name='File Manager'
+_chooser_name='File Chooser'
+_icon_name='system-file-manager'
+
+_run_step() {
+  local description=$1 status
+  shift
+
+  msg "Starting: $description..." >&2
+  if "$@"; then
+    msg2 "SUCCESS: $description completed." >&2
+  else
+    status=$?
+    error "FAILED: $description encountered an error (exit code $status)." >&2
+    return "$status"
+  fi
+}
+
+_set_desktop_key() {
+  local file=$1 key=$2 value=$3 count
+  count="$(_run_step "Checking entry '$key' in $file" \
+    awk -F= -v key="$key" '$1 == key { count++ } END { print count+0 }' "$file")" || return $?
+  if [[ "$count" != 1 ]]; then
+    error "FAILED: Expected exactly one '${key}=' entry in $file, found $count."
+    return 1
+  fi
+
+  value=${value//\\/\\\\}
+  value=${value//&/\\&}
+  value=${value//|/\\|}
+  _run_step "Updating entry '$key' in $file" \
+    sed -i "s|^${key}=.*|${key}=${value}|" "$file"
+}
+
+_brand_desktop_entry() {
+  local file=$1 display_name=$2
+  if [[ ! -f "$file" ]]; then
+    error "FAILED: Desktop entry not found: $file"
+    return 1
+  fi
+  msg2 "Found desktop entry: $file"
+  _set_desktop_key "$file" Name "$display_name" || return $?
+  _set_desktop_key "$file" Icon "$_icon_name" || return $?
+  msg2 "SUCCESS: Branding applied to $file"
+}
+
+prepare() {
+  local upstream_dir
+  msg "Starting Luciole source preparation..."
+  upstream_dir="$(_run_step "Locating extracted Luciole source directory" \
+    find "$srcdir" -mindepth 1 -maxdepth 1 -type d -print -quit)" || return $?
+  if [[ -z "$upstream_dir" ]]; then
+    error "FAILED: Extracted Luciole source directory not found."
+    return 1
+  fi
+  msg2 "Source directory located: $upstream_dir"
+  if [[ "$upstream_dir" != "$srcdir/luciole" ]]; then
+    _run_step "Renaming source directory to 'luciole'" \
+      mv -- "$upstream_dir" "$srcdir/luciole" || return $?
+  else
+    msg2 "Source directory name already matches 'luciole'."
+  fi
+
+  _brand_desktop_entry \
+    "$srcdir/luciole/assets/desktop/dev.noctalia.luciole.desktop" \
+    "$_app_name" || return $?
+  _brand_desktop_entry \
+    "$srcdir/luciole/assets/desktop/dev.noctalia.luciole-chooser.desktop" \
+    "$_chooser_name" || return $?
+  msg2 "SUCCESS: Luciole source preparation completed."
+}
+
+build() {
+  msg "Starting Luciole build process..."
+  _run_step "Configuring Meson build" \
+    meson setup "$srcdir/luciole/build" "$srcdir/luciole" \
+    --prefix=/usr \
+    --buildtype=release \
+    "-Dbuild_revision=v$pkgver" || return $?
+  _run_step "Compiling Luciole with Ninja" \
+    ninja -C "$srcdir/luciole/build" -j 2 || return $?
+  msg2 "SUCCESS: Luciole build completed."
+}
+
+package() {
+  msg "Starting file installation to pkgdir..."
+  _run_step "Installing files to pkgdir" \
+    env "DESTDIR=$pkgdir" ninja -C "$srcdir/luciole/build" install || return $?
+  msg2 "SUCCESS: Luciole packaging completed."
+}
