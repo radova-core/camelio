@@ -65,8 +65,6 @@ prepare() {
 	# and https://github.com/niri-wm/niri/pull/4916
 	patch -Np1 -i "${srcdir}/switch_to_libdisplay-info-rs_0.4.0_fork.patch"
 
-	cp -f "${srcdir}/config.kdl" resources/default-config.kdl
-
 	cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
