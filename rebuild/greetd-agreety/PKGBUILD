@@ -1,0 +1,45 @@
+# Maintainer: Caleb Maclennan <caleb@alerque.com>
+# Contributor: Eric Engestrom <aur [at] engestrom [dot] ch>
+# Contributor: Kenny Levinsen <aur [at] kl [dot] wtf>
+
+pkgname=greetd-agreety
+pkgver=0.10.3
+pkgrel=3
+options=('!debug')
+pkgdesc='Simple text-based greeter for greetd'
+arch=(x86_64)
+url="https://git.sr.ht/~kennylevinsen/greetd"
+license=(GPL-3.0-only)
+depends=(glibc
+         libgcc
+         greetd)
+makedepends=(cargo
+             scdoc)
+provides=(greetd-greeter)
+_archive="greetd-$pkgver"
+source=("$_archive.tar.gz::$url/archive/$pkgver.tar.gz")
+sha256sums=('ee5cb70e0add4ca9c9fe57e47581ab0002d44c07743fb5492469f3b570db640b')
+
+prepare() {
+    cd "$_archive"
+    sed -i -e '/feature.doc_cfg/d' greetd_ipc/src/lib.rs
+    cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+    cd "$_archive"
+    cargo build --frozen --release -p agreety
+    make -C man all
+}
+
+check() {
+    cd "$_archive"
+    cargo test --frozen -p agreety
+}
+
+package() {
+    cd "$_archive"
+    install -Dm0755 -t "$pkgdir/usr/bin/" target/release/agreety
+    make -C man DESTDIR="$pkgdir" PREFIX=/usr install
+    find "$pkgdir" -type f -name '*greetd*' -delete
+}
