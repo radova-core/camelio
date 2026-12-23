@@ -56,7 +56,8 @@ jobs:
           gcc --target-help | grep -A 2 -m1 'Known valid' | sed -n '2p'
 
           echo "#--[2.6] list of support processor"
-          lscpu | grep -E 'Model name|Flags'
+          lscpu | grep -E 'Model name|CPU\(s\)|Flags' || true
+          grep -rnE '_processor_opt|x86-64-v3|generic_v3' . | head -n 20 || true
 
       - name: 3. Build Package Manual
         run: |
