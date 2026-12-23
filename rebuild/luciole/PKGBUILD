@@ -7,6 +7,7 @@ pkgdesc="A smooth, native Wayland file manager"
 url="https://github.com/noctalia-dev/luciole"
 license=('MIT')
 arch=('x86_64')
+options=('!debug')
 depends=(
 	'acl'
 	'adwaita-icon-theme'
