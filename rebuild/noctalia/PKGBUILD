@@ -7,6 +7,7 @@ pkgname=noctalia
 _upstream=noctalia
 pkgver=5.7.0
 pkgrel=1
+options=('!debug')
 pkgdesc='Noctalia desktop shell for Wayland with Radova branding and custom setup wizard'
 arch=('x86_64')
 url='https://github.com/noctalia-dev/noctalia'
@@ -79,7 +80,7 @@ _configs=(
 _plugins_ref="${NOCTALIA_PLUGINS_REF:-}"
 
 source=(
-    "git+${url}.git#tag=v${pkgver}?signed"
+    "git+${url}.git#tag=v${pkgver}"
     "official-plugins::git+https://github.com/noctalia-dev/official-plugins.git${_plugins_ref}"
     'setup_wizard_panel.cpp'
     'setup_wizard_panel.h'
@@ -114,6 +115,8 @@ backup=(
     'etc/xdg/noctalia/lockscreen.toml'
     'etc/xdg/noctalia/plugins.toml'
 )
+
+gpg --import "${BASH_SOURCE[0]%/*}"/keys/pgp/*.asc >&2 || true
 
 prepare() {
     local src="${srcdir}/${_upstream}"

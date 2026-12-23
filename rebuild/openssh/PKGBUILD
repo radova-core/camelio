@@ -90,7 +90,7 @@ b2sums=('be4ecff2d1b72c7836a7e324b4eb68edcd0bfb4d83b8969fed97ba437c3c72df97c44db
         'a29664104e1ee73ca0aee1d633e9095d92a57c92787f8d8740bdb7211ba3205782ed8677f539bdb8cae3dd75a3694be3132e185fa3fc4b3f401e1f88eb776101'
         '6ac6615f07bb3a0c2dd26f9f29bac59873ed0f9f34e3587531a32718ba2bc13ffd876d464c90e9255c180d07473434fcd9b8061cb90e9040c66cb38e8a0e8216')
 validpgpkeys=('7168B983815A5EEF59A4ADFD2A3F414E736060BA')  # Damien Miller <djm@mindrot.org>
-
+gpg --import "${BASH_SOURCE[0]%/*}"/keys/pgp/*.asc >&2 || true
 prepare() {
   echo "preparing $pkgname"
   if ! grep -qE '^[[:space:]]*Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' sshd_config; then
