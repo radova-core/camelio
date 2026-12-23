@@ -16,81 +16,57 @@ sha256sums=('cc9286db442cbaa9c2c0c6d73126ddbd9397199af8943e37960981e34eb04b2b'
             '3b2e00f67680c2e620804eb28620d7370b4096851bcb5f6fec22460a21941ad9'
             '49f793aeaf2e87c834c734b37dc926c9579cc2ec0782e5fe297ee286df6c7ef6'
             'ead062334024680698aa3065bf1122b874e5dc9db41b504dcdc3befabeac1e09')
-validpgpkeys=(
-  '761B55DEA6846BAB1894F5716EC88A1555260147' # Sultan Fajar Ramadhan <sultan@radova.org>
-)
-
-_step() {
-	local desc="$1" status
-	shift
-	msg "Starting: $desc..." >&2
-	if "$@"; then
-		msg2 "SUCCESS: $desc completed." >&2
-	else
-		status=$?
-		error "FAILED: $desc encountered an error (exit code $status)." >&2
-		return "$status"
-	fi
-}
 
 prepare() {
-	msg "Starting firewalld source preparation..."
-	cd "${pkgbase}" || { error "FAILED: Unable to enter ${pkgbase} directory."; return 1; }
+	echo "Preparing ${pkgbase}..."
+	cd "${pkgbase}"
 
 	# Use '/etc/conf.d' rather than '/etc/sysconfig'
-	_step "Applying firewalld-sysconfigdir.patch" \
-		patch -Np1 -i "${srcdir}/firewalld-sysconfigdir.patch" || return $?
+	patch -Np1 -i "${srcdir}/firewalld-sysconfigdir.patch"
 	# Fix gettext's macros path
-	_step "Applying fix_gettext_macros_path.patch" \
-		patch -Np1 -i "${srcdir}/fix_gettext_macros_path.patch" || return $?
+	patch -Np1 -i "${srcdir}/fix_gettext_macros_path.patch"
 	# Fix gettext domain
-	_step "Applying fix_gettext_domain.patch" \
-		patch -Np1 -i "${srcdir}/fix_gettext_domain.patch" || return $?
+	patch -Np1 -i "${srcdir}/fix_gettext_domain.patch"
 
-	_step "Running autogen.sh" \
-		env NOCONFIGURE=true ./autogen.sh || return $?
-
-	msg2 "SUCCESS: firewalld source preparation completed."
+	NOCONFIGURE=true ./autogen.sh
 }
 
 build() {
-	msg "Starting firewalld build process..."
-	cd "${pkgbase}" || { error "FAILED: Unable to enter ${pkgbase} directory."; return 1; }
-
-	_step "Configuring firewalld build options" \
-		./configure \
-			--prefix=/usr \
-			--localstatedir=/var \
-			--sbindir=/usr/bin \
-			--sysconfdir=/etc \
-			--disable-schemas-compile \
-			--disable-sysconfig || return $?
-
-	_step "Compiling firewalld" \
-		make || return $?
+	echo "Building ${pkgbase}..."
+	cd "${pkgbase}"
+	./configure \
+		--prefix=/usr \
+		--localstatedir=/var \
+		--sbindir=/usr/bin \
+		--sysconfdir=/etc \
+		--disable-schemas-compile \
+		--disable-sysconfig
+	make
 
 	# Install to a temporary / fake installation path to separate files in split packages
-	_step "Installing files to temporary fakeinstall staging directory" \
-		make DESTDIR="${srcdir}/fakeinstall" install || return $?
-
-	msg2 "SUCCESS: firewalld build completed."
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	make DESTDIR="${srcdir}/fakeinstall" install
 }
 
+
 _install() {
+	echo "Installing files to ${pkgdir}..."
 	# Custom function to move files to each split packages
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
 	local src f dir
 	for src; do
 		f="${src#fakeinstall/}"
 		dir="${pkgdir}/${f%/*}"
-		install -dm 755 "${dir}" || return $?
+		install -dm 755 "${dir}"
 		# use copy so a new file is created and fakeroot can track properties such as setuid
-		cp -av "${src}" "${dir}/" || return $?
-		rm -rf "${src}" || return $?
+		cp -av "${src}" "${dir}/"
+		rm -rf "${src}"
 	done
 }
 
 package_firewalld() {
-	pkgdesc="Firewall daemon with D-Bus interface (Radova Linux hardened public zone)"
+	echo "Installing ${pkgname}..."
+	pkgdesc="Firewall daemon with D-Bus interface"
 	depends=('glib2' 'python-firewall' 'python-capng')
 	optdepends=('bash-completion: bash completion'
 		    'networkmanager: NetworkManager support'
@@ -99,36 +75,32 @@ package_firewalld() {
 		    'firewall-applet: Systray applet for firewallD'
 		    'firewalld-test: firewallD test suite')
 	backup=('etc/conf.d/firewalld'
-	        'etc/firewalld/firewalld.conf'
-	        'etc/firewalld/zones/public.xml')
+	        'etc/firewalld/firewalld.conf')
 	install="${pkgbase}.install"
 
-	msg "Starting firewalld main package installation..."
+	# Selectively install files
+	# Can be dropped in favor of https://archlinux.org once available
+	_install fakeinstall/etc/conf.d/firewalld
+	_install fakeinstall/etc/firewalld/*
+	_install fakeinstall/etc/logrotate.d/firewalld
+	_install fakeinstall/etc/modprobe.d/firewalld-sysctls.conf
+	_install fakeinstall/usr/bin/firewall-cmd
+	_install fakeinstall/usr/bin/firewall-offline-cmd
+	_install fakeinstall/usr/lib/firewalld/*
+	_install fakeinstall/usr/lib/systemd/system/firewalld.service
+	_install fakeinstall/usr/bin/firewalld
+	_install fakeinstall/usr/share/dbus-1/system.d/FirewallD.conf
+	_install fakeinstall/usr/share/bash-completion/completions/firewall-cmd
+	_install fakeinstall/usr/share/zsh/site-functions/_firewalld
+	_install fakeinstall/usr/share/locale/*
+	_install fakeinstall/usr/share/man/man1/firewall-cmd.1
+	_install fakeinstall/usr/share/man/man1/firewall-offline-cmd.1
+	_install fakeinstall/usr/share/man/man1/firewalld.1
+	_install fakeinstall/usr/share/man/man5/*
+	_install fakeinstall/usr/share/polkit-1/*
 
-	_step "Installing firewalld configuration, binaries, services, and locale files" \
-		_install \
-			fakeinstall/etc/conf.d/firewalld \
-			fakeinstall/etc/firewalld/* \
-			fakeinstall/etc/logrotate.d/firewalld \
-			fakeinstall/etc/modprobe.d/firewalld-sysctls.conf \
-			fakeinstall/usr/bin/firewall-cmd \
-			fakeinstall/usr/bin/firewall-offline-cmd \
-			fakeinstall/usr/lib/firewalld/* \
-			fakeinstall/usr/lib/systemd/system/firewalld.service \
-			fakeinstall/usr/bin/firewalld \
-			fakeinstall/usr/share/dbus-1/system.d/FirewallD.conf \
-			fakeinstall/usr/share/bash-completion/completions/firewall-cmd \
-			fakeinstall/usr/share/zsh/site-functions/_firewalld \
-			fakeinstall/usr/share/locale/* \
-			fakeinstall/usr/share/man/man1/firewall-cmd.1 \
-			fakeinstall/usr/share/man/man1/firewall-offline-cmd.1 \
-			fakeinstall/usr/share/man/man1/firewalld.1 \
-			fakeinstall/usr/share/man/man5/* \
-			fakeinstall/usr/share/polkit-1/* || return $?
-
-	# Enforce hardened public zone: keep only SSH service and remove all other services
-	msg "Starting: Configuring hardened /etc/firewalld/zones/public.xml (SSH only)..."
-	if install -Dm644 /dev/stdin "${pkgdir}/etc/firewalld/zones/public.xml" <<'EOF'
+	# Override default public zone to allow only SSH service
+	install -Dm644 /dev/stdin "${pkgdir}/usr/lib/firewalld/zones/public.xml" <<END
 <?xml version="1.0" encoding="utf-8"?>
 <zone>
   <short>Public</short>
@@ -136,83 +108,67 @@ package_firewalld() {
   <service name="ssh"/>
   <forward/>
 </zone>
-EOF
-	then
-		msg2 "SUCCESS: Hardened /etc/firewalld/zones/public.xml (SSH only) installed."
-	else
-		error "FAILED: Could not write /etc/firewalld/zones/public.xml."
-		return 1
-	fi
-
-	msg2 "SUCCESS: firewalld main package installation completed."
+END
 }
 
+
 package_python-firewall() {
+	echo "Installing ${pkgname}..."
 	pkgdesc="Python bindings for firewallD"
 	depends=('python' 'python-dbus' 'python-gobject' 'nftables')
 
-	msg "Starting python-firewall package installation..."
-	_step "Installing python-firewall modules" \
-		_install fakeinstall/usr/lib/python*/* || return $?
+	# Selectively install files
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	_install fakeinstall/usr/lib/python*/*
 
-	_step "Compiling Python bytecode (standard)" \
-		python -m compileall -d /usr/lib "${pkgdir}/usr/lib" || return $?
-	_step "Compiling Python bytecode (optimized)" \
-		python -O -m compileall -d /usr/lib "${pkgdir}/usr/lib" || return $?
-
-	msg2 "SUCCESS: python-firewall package installation completed."
+	python -m compileall -d /usr/lib "${pkgdir}/usr/lib"
+	python -O -m compileall -d /usr/lib "${pkgdir}/usr/lib"
 }
 
 package_firewall-config() {
+	echo "Installing ${pkgname}..."
 	pkgdesc="Graphical user interface for firewallD configuration"
 	depends=('firewalld' 'gtk3' 'hicolor-icon-theme')
 
-	msg "Starting firewall-config package installation..."
-	_step "Installing firewall-config GUI files" \
-		_install \
-			fakeinstall/usr/bin/firewall-config \
-			fakeinstall/usr/share/applications/firewall-config.desktop \
-			fakeinstall/usr/share/firewalld/firewall-config.glade \
-			fakeinstall/usr/share/firewalld/gtk3_chooserbutton.py \
-			fakeinstall/usr/share/firewalld/gtk3_niceexpander.py \
-			fakeinstall/usr/share/glib-2.0/schemas/org.fedoraproject.FirewallConfig.gschema.xml \
-			fakeinstall/usr/share/icons/hicolor/*/apps/firewall-config.png \
-			fakeinstall/usr/share/icons/hicolor/*/apps/firewall-config.svg \
-			fakeinstall/usr/share/man/man1/firewall-config.1 \
-			fakeinstall/usr/share/metainfo/org.firewalld.firewall-config.metainfo.xml || return $?
-
-	msg2 "SUCCESS: firewall-config package installation completed."
+	# Selectively install files
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	_install fakeinstall/usr/bin/firewall-config
+	_install fakeinstall/usr/share/applications/firewall-config.desktop
+	_install fakeinstall/usr/share/firewalld/firewall-config.glade
+	_install fakeinstall/usr/share/firewalld/gtk3_chooserbutton.py
+	_install fakeinstall/usr/share/firewalld/gtk3_niceexpander.py
+	_install fakeinstall/usr/share/glib-2.0/schemas/org.fedoraproject.FirewallConfig.gschema.xml
+	_install fakeinstall/usr/share/icons/hicolor/*/apps/firewall-config.png
+	_install fakeinstall/usr/share/icons/hicolor/*/apps/firewall-config.svg
+	_install fakeinstall/usr/share/man/man1/firewall-config.1
+	_install fakeinstall/usr/share/metainfo/org.firewalld.firewall-config.metainfo.xml
 }
 
 package_firewall-applet() {
+	echo "Installing ${pkgname}..."
 	pkgdesc="Systray applet for firewallD"
 	depends=('firewalld' 'firewall-config' 'libnotify' 'python-pyqt6' 'hicolor-icon-theme')
-	optdepends=('nm-connection-editor: change connection zones')
+        optdepends=('nm-connection-editor: change connection zones')
 
-	msg "Starting firewall-applet package installation..."
-	_step "Installing firewall-applet files" \
-		_install \
-			fakeinstall/etc/firewall/applet.conf \
-			fakeinstall/etc/xdg/autostart/firewall-applet.desktop \
-			fakeinstall/usr/bin/firewall-applet \
-			fakeinstall/usr/share/icons/hicolor/*/apps/firewall-applet*.png \
-			fakeinstall/usr/share/icons/hicolor/*/apps/firewall-applet*.svg \
-			fakeinstall/usr/share/man/man1/firewall-applet.1 || return $?
-
-	msg2 "SUCCESS: firewall-applet package installation completed."
+	# Selectively install files
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	_install fakeinstall/etc/firewall/applet.conf
+	_install fakeinstall/etc/xdg/autostart/firewall-applet.desktop
+	_install fakeinstall/usr/bin/firewall-applet
+	_install fakeinstall/usr/share/icons/hicolor/*/apps/firewall-applet*.png
+	_install fakeinstall/usr/share/icons/hicolor/*/apps/firewall-applet*.svg
+	_install fakeinstall/usr/share/man/man1/firewall-applet.1
 }
 
 package_firewalld-test() {
+	echo "Installing ${pkgname}..."
 	pkgdesc="FirewallD test suite"
 	depends=('firewalld')
 
-	msg "Starting firewalld-test package installation..."
-	_step "Installing firewalld testsuite files" \
-		_install fakeinstall/usr/share/firewalld/testsuite/* || return $?
+	# Selectively install files
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	_install fakeinstall/usr/share/firewalld/testsuite/*
 
 	# make sure there are no files left to install
-	_step "Verifying no leftover files remain in fakeinstall" \
-		bash -c 'find fakeinstall -depth -print0 | xargs -0 rmdir' || return $?
-
-	msg2 "SUCCESS: firewalld-test package installation completed."
+	find fakeinstall -depth -print0 | xargs -0 rmdir
 }

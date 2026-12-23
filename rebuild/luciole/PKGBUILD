@@ -1,15 +1,12 @@
 # Maintainer: Sultan Fajar Ramadhan <sultan@radova.org>
 
-pkgname=file-manager
-pkgver=1.2.0
+pkgname=luciole
+pkgver=1.3.0
 pkgrel=1
-pkgdesc='Luciole file manager with Radova desktop branding'
-arch=('x86_64')
+pkgdesc="A smooth, native Wayland file manager"
 url="https://github.com/noctalia-dev/luciole"
 license=('MIT')
-provides=('luciole')
-conflicts=('luciole' 'luciole-radova')
-replaces=('luciole-radova')
+arch=('x86_64')
 depends=(
 	'acl'
 	'adwaita-icon-theme'
@@ -40,14 +37,11 @@ depends=(
 	'xz'
 )
 makedepends=(
-  'gcc'
-  'meson>=1.1'
-  'ninja'
-  'nlohmann-json'
-  'pkgconf'
-  'stb'
-  'tomlplusplus'
-  'wayland-protocols>=1.49'
+	'git'
+	'meson'
+	'nlohmann-json'
+	'stb'
+	'wayland-protocols'
 )
 checkdepends=(
 	'ffmpeg'
@@ -67,102 +61,41 @@ optdepends=(
 	"xdg-terminal-exec: automatic terminal selection"
 	"xdg-desktop-portal: use Luciole as the Open and Save file picker"
 )
-options=('!debug' '!lto')
 source=(
-  "luciole-source.tar.gz::https://github.com/noctalia-dev/luciole/archive/refs/tags/v${pkgver}.tar.gz"
+  "git+${url}.git#tag=v${pkgver}?signed"
+  'dev.noctalia.Noctalia.Annotator.desktop'
+	'dev.noctalia.Noctalia.desktop'
+	'dev.noctalia.luciole-chooser.desktop'
+	'dev.noctalia.luciole.desktop'
 )
-sha256sums=('129c5b0073b920964cb254d49a4f365b8891a1c38d558cb1e902275323160e08')
-validpgpkeys=(
-  '761B55DEA6846BAB1894F5716EC88A1555260147' # Sultan Fajar Ramadhan <sultan@radova.org>
-)
-
-_app_name='File Manager'
-_chooser_name='File Chooser'
-_icon_name='system-file-manager'
-
-_run_step() {
-  local description=$1 status
-  shift
-
-  msg "Starting: $description..." >&2
-  if "$@"; then
-    msg2 "SUCCESS: $description completed." >&2
-  else
-    status=$?
-    error "FAILED: $description encountered an error (exit code $status)." >&2
-    return "$status"
-  fi
-}
-
-_set_desktop_key() {
-  local file=$1 key=$2 value=$3 count
-  count="$(_run_step "Checking entry '$key' in $file" \
-    awk -F= -v key="$key" '$1 == key { count++ } END { print count+0 }' "$file")" || return $?
-  if [[ "$count" != 1 ]]; then
-    error "FAILED: Expected exactly one '${key}=' entry in $file, found $count."
-    return 1
-  fi
-
-  value=${value//\\/\\\\}
-  value=${value//&/\\&}
-  value=${value//|/\\|}
-  _run_step "Updating entry '$key' in $file" \
-    sed -i "s|^${key}=.*|${key}=${value}|" "$file"
-}
-
-_brand_desktop_entry() {
-  local file=$1 display_name=$2
-  if [[ ! -f "$file" ]]; then
-    error "FAILED: Desktop entry not found: $file"
-    return 1
-  fi
-  msg2 "Found desktop entry: $file"
-  _set_desktop_key "$file" Name "$display_name" || return $?
-  _set_desktop_key "$file" Icon "$_icon_name" || return $?
-  msg2 "SUCCESS: Branding applied to $file"
-}
-
-prepare() {
-  local upstream_dir
-  msg "Starting Luciole source preparation..."
-  upstream_dir="$(_run_step "Locating extracted Luciole source directory" \
-    find "$srcdir" -mindepth 1 -maxdepth 1 -type d -print -quit)" || return $?
-  if [[ -z "$upstream_dir" ]]; then
-    error "FAILED: Extracted Luciole source directory not found."
-    return 1
-  fi
-  msg2 "Source directory located: $upstream_dir"
-  if [[ "$upstream_dir" != "$srcdir/luciole" ]]; then
-    _run_step "Renaming source directory to 'luciole'" \
-      mv -- "$upstream_dir" "$srcdir/luciole" || return $?
-  else
-    msg2 "Source directory name already matches 'luciole'."
-  fi
-
-  _brand_desktop_entry \
-    "$srcdir/luciole/assets/desktop/dev.noctalia.luciole.desktop" \
-    "$_app_name" || return $?
-  _brand_desktop_entry \
-    "$srcdir/luciole/assets/desktop/dev.noctalia.luciole-chooser.desktop" \
-    "$_chooser_name" || return $?
-  msg2 "SUCCESS: Luciole source preparation completed."
-}
+sha256sums=('6a6cf1c8ceea37a764158498e54ab110d9174304770afe605d3e6653d0757ae5')
+validpgpkeys=(5ED4FA03AA76CA17D2D50CEC19AE90196D0BA986  # Ly-sec (gh) <itslysec@gmail.com>, retrieved from https://github.com/ly-sec.gpg
+              4F5283A4B2B96ED8FE4E3E38C07C158BA51C22AA) # Lemmy <lemmy@noctalia.dev>, retrieved from https://github.com/ItsLemmy.gpg
 
 build() {
-  msg "Starting Luciole build process..."
-  _run_step "Configuring Meson build" \
-    meson setup "$srcdir/luciole/build" "$srcdir/luciole" \
-    --prefix=/usr \
-    --buildtype=release \
-    "-Dbuild_revision=v$pkgver" || return $?
-  _run_step "Compiling Luciole with Ninja" \
-    ninja -C "$srcdir/luciole/build" -j 2 || return $?
-  msg2 "SUCCESS: Luciole build completed."
+  echo "Building ${pkgname}..."
+	arch-meson "${pkgname}" build
+	meson compile -C build
+}
+
+check() {
+  echo "Running tests for ${pkgname}..."
+	# Run tests sequentially to avoid race conditions
+	# The thumbnail test requires bubblewrap to mount /proc, which is not permitted in the build chroot
+	meson test -C build \
+		--print-errorlogs \
+		--num-processes 1 \
+		--exclude luciole:thumbnail
 }
 
 package() {
-  msg "Starting file installation to pkgdir..."
-  _run_step "Installing files to pkgdir" \
-    env "DESTDIR=$pkgdir" ninja -C "$srcdir/luciole/build" install || return $?
-  msg2 "SUCCESS: Luciole packaging completed."
+  echo "Installing ${pkgname}..."
+	meson install -C build --destdir "${pkgdir}"
+
+  install -Dm 644 "dev.noctalia.Noctalia.Annotator.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.Annotator.desktop"
+	install -Dm 644 "dev.noctalia.Noctalia.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.desktop"
+	install -Dm 644 "dev.noctalia.luciole-chooser.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole-chooser.desktop"
+	install -Dm 644 "dev.noctalia.luciole.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole.desktop"
+	install -Dm 644 "${pkgname}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+	install -Dm 644 "${pkgname}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
 }

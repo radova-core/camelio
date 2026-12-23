@@ -72,10 +72,10 @@ source=("$_archive.tar.gz::$url/releases/download/v$pkgver/source-v$pkgver.tar.g
         "wall-1.png"
         "wall-2.png")
 sha256sums=('34dbec0738ab88c8228caf89385662688ab1601ea58fbe5c60a6b6ab383db46d'
-            'SKIP'
-            'SKIP'
-            'SKIP'
-            'SKIP')
+            '27807f7d193d1bf1ffb30f8e6ec74f8e0b9cdcdb7106fb7bd6013e7cf9d10802'
+            'df0eebb970701c9297acc261bce505eb8865f5a089af348396029c2feea78463'
+            '1f3036894c4dc1e7070762d2be07263d6414557f2838ae81d365beebb5f5d013'
+            'ba02f0f301daa461f6ab8f3a5dd17a16d294717493948f5443a828b1b815b3a8')
 
 prepare() {
 	ln -sf hyprland-source "$_archive"

@@ -18,18 +18,13 @@ makedepends=(
 source=(
   "${pkgbase}::git+https://git.code.sf.net/p/zsh/code#tag=${pkgbase}-${pkgver}"
   'zprofile'
-  'zprofile.sig'
-  'ohmyzsh::git+https://github.com/ohmyzsh/ohmyzsh.git'
+  'zshrc'
 )
 sha512sums=('400c6ef6fea6e106dab299a089a38d19027435597be4a8cdfaae1b9e8cbbc72248c69bbc54634e93c8b9131a1aedf8837006ba8baf78bac3cf484bac7102b5ac'
-            'b287e00d8de4dc4cfb1c52bb2aef1d4b191de3512baad4c91dc81e78ddc3e5bb07297f43924b022ac44ff401a348d8a9fa366e19ddc8ea1ea72df311f5ed0034'
-            'SKIP'
-            'SKIP')
-validpgpkeys=(
-  '761B55DEA6846BAB1894F5716EC88A1555260147' # Sultan Fajar Ramadhan <sultan@radova.org>
-)
+            'b287e00d8de4dc4cfb1c52bb2aef1d4b191de3512baad4c91dc81e78ddc3e5bb07297f43924b022ac44ff401a348d8a9fa366e19ddc8ea1ea72df311f5ed0034')
 
 prepare() {
+  echo "Preparing ${pkgbase}..."
   cd ${pkgbase}
 
   # Set correct keymap path
@@ -50,6 +45,7 @@ prepare() {
 }
 
 build() {
+  echo "Building ${pkgbase}..."
   cd ${pkgbase}
 
   ./configure \
@@ -78,13 +74,15 @@ build() {
 }
 
 check() {
+  echo "Running tests for ${pkgbase}..."
   cd ${pkgbase}
   HOME="${srcdir}" make check
 }
 
 package_zsh() {
-  pkgdesc='A very advanced and programmable command interpreter (shell) for UNIX (Radova Linux default with Oh My Zsh)'
-  depends=('pcre2' 'libcap' 'gdbm' 'git')
+  echo "Installing ${pkgbase}..."
+  pkgdesc='A very advanced and programmable command interpreter (shell) for UNIX'
+  depends=('pcre2' 'libcap' 'gdbm')
   optdepends=(
     "grml-zsh-config: grml's zsh setup"
     'zsh-autosuggestions: Fish-like autosuggestions for zsh'
@@ -93,49 +91,25 @@ package_zsh() {
     'zsh-history-substring-search: ZSH port of Fish history search (up arrow)'
     'zsh-lovers: A collection of tips, tricks and examples for the Z shell.'
     'zsh-syntax-highlighting: Fish shell like syntax highlighting for Zsh'
-    'zshdb: A debugger for zsh scripts'
-  )
-  backup=(
-    'etc/zsh/zprofile'
-    'etc/zsh/zshrc'
-    'etc/skel/.zshrc'
-  )
+    'zshdb: A debugger for zsh scripts')
+  backup=('etc/zsh/zprofile' 'etc/zsh/zshrc')
   install=zsh.install
 
   cd ${pkgbase}
 
   make DESTDIR="${pkgdir}/" install
   install -D -m0644 "${srcdir}/zprofile" "${pkgdir}/etc/zsh/zprofile"
+  install -D -m0644 "${srcdir}/zshrc" "${pkgdir}/etc/zsh/zshrc"
   install -D -m0644 LICENCE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 
-  # Pasang Oh My Zsh secara global di /usr/share/oh-my-zsh
+  # Install Oh My Zsh ke /usr/share/oh-my-zsh
   install -d -m0755 "${pkgdir}/usr/share/oh-my-zsh"
-  cp -r "${srcdir}/ohmyzsh/." "${pkgdir}/usr/share/oh-my-zsh/"
+  cp -a "${srcdir}/ohmyzsh/." "${pkgdir}/usr/share/oh-my-zsh/"
   rm -rf "${pkgdir}/usr/share/oh-my-zsh/.git"
-
-  # Konfigurasi /etc/skel/.zshrc untuk user baru (termasuk dari installer/archiso)
-  install -D -m0644 /dev/stdin "${pkgdir}/etc/skel/.zshrc" <<'EOF'
-export ZSH="/usr/share/oh-my-zsh"
-ZSH_THEME="strug"
-DISABLE_AUTO_UPDATE="true"
-plugins=(git)
-
-source $ZSH/oh-my-zsh.sh
-EOF
-
-  # Konfigurasi global /etc/zsh/zshrc sebagai fallback
-  install -D -m0644 /dev/stdin "${pkgdir}/etc/zsh/zshrc" <<'EOF'
-if [[ ! -f "$HOME/.zshrc" ]]; then
-  export ZSH="/usr/share/oh-my-zsh"
-  ZSH_THEME="strug"
-  DISABLE_AUTO_UPDATE="true"
-  plugins=(git)
-  source $ZSH/oh-my-zsh.sh
-fi
-EOF
 }
 
 package_zsh-doc() {
+  echo "Installing ${pkgbase}-doc..."
   pkgdesc='Info, HTML and PDF format of the ZSH documentation'
 
   cd ${pkgbase}
