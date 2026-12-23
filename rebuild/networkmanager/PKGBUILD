@@ -64,10 +64,8 @@ checkdepends=(
 )
 source=(
   "git+https://gitlab.freedesktop.org/NetworkManager/NetworkManager.git#tag=${pkgver/[a-z]/-&}"
-  'wifi_backend.conf'
 )
-b2sums=('71ca8a6b298df777841b6f5560bf6ef9100ac7b6b4c48a46c995685a53cb09732d1e8c6e4139f572bbb3f66352eb59737f260ca5738202591b4f25703976f141'
-        'c41e70b5e936b84fc60f6af82aabdf2396e2270be61e149d72b3bae019062b55a0b066c32514875f3ca894566cb15b48f373a2a82f638de27eae6e873151daad')
+b2sums=('71ca8a6b298df777841b6f5560bf6ef9100ac7b6b4c48a46c995685a53cb09732d1e8c6e4139f572bbb3f66352eb59737f260ca5738202591b4f25703976f141')
 validpgpkeys=(
   3D10AD045AB4AAFF8E8F36AF9B980AC2FB874FEB # Ana Cabral <acabral@redhat.com>
   F07F7C1EABD382F81CBFBA3B998D4828CD7E1656 # Beniamino Galvani <bgalvani@redhat.com>
@@ -82,6 +80,10 @@ validpgpkeys=(
   1CFF865BDF957BE935765BBD2E1878D078DEF7C6 # Íñigo Huguet <ihuguet@riseup.net>
   8353041CB75BD30380E0C97CBB71790DF5ADC65C # Vladimír Beneš <vbenes@redhat.com>
   100A50E46DC2C244F838DCBFABD48F465F4434BD # Josephine Pfeiffer <josie@redhat.com>
+)
+backup=(
+  etc/NetworkManager/NetworkManager.conf
+  etc/NetworkManager/conf.d/wifi_backend.conf
 )
 
 prepare() {
@@ -205,13 +207,16 @@ package_networkmanager() {
 # See "man 5 NetworkManager.conf" for details.
 END
 
+  install -Dm644 /dev/stdin etc/NetworkManager/conf.d/wifi_backend.conf <<END
+[device]
+wifi.backend=iwd
+END
+
   # packaged configuration
   install -Dm644 /dev/stdin usr/lib/NetworkManager/conf.d/20-connectivity.conf <<END
 [connectivity]
 uri=http://ping.archlinux.org/nm-check.txt
 END
-
-  install -Dm644 "${srcdir}/wifi_backend.conf" usr/lib/NetworkManager/conf.d/wifi_backend.conf
 
   shopt -s globstar
 
