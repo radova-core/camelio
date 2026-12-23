@@ -15,6 +15,7 @@ makedepends=(
   texlive-plaingeneric
   yodl
 )
+options=('!debug')
 source=(
   "${pkgbase}::git+https://git.code.sf.net/p/zsh/code#tag=${pkgbase}-${pkgver}"
   'zprofile'

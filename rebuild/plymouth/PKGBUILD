@@ -36,6 +36,7 @@ backup=(
   etc/logrotate.d/bootlog
   etc/plymouth/plymouthd.conf
 )
+options=('!debug')
 install='plymouth.install'
 source=(
   "git+https://gitlab.freedesktop.org/plymouth/$pkgname.git#tag=$pkgver"
@@ -65,25 +66,27 @@ prepare() {
   # Use mkinitcpio to update initrd
   sed -i 's/^dracut -f$/mkinitcpio -P/' scripts/plymouth-update-initrd
 
-  # Change default theme
+  # Change default tarchlinuxheme
   # sed -i 's/^Theme=spinner$/Theme=bgrt/' src/plymouthd.defaults
 
   # Switch from Cantarell to Adwaita Sans; set monospace font to Adwaita Mono
   sed -i 's/Cantarell/Adwaita Sans/
           /TitleFont=Adwaita/a MonospaceFont=Adwaita Mono 12' scripts/keymap-render.py themes/*/*.plymouth.desktop
+  
+  sed -i 's|/usr/share/pixmaps/archlinux-logo.png|/usr/share/plymouth/themes/spinner/watermark.png|g' "${srcdir}/plymouth.initcpio_install"
 }
 
 build() {
   echo "Building ${pkgname}..."
   arch-meson $pkgname build \
-    -D logo=/usr/share/pixmaps/archlinux-logo.png
+    -D logo="${srcdir}/watermark.png"
   meson compile -C build
 
   # Compile font helper script
   gcc -o plymouth-font-file plymouth-font-file.c $CFLAGS $LDFLAGS $(pkg-config --cflags --libs pangoft2)
 
   # Convert logo for the spinner theme
-  rsvg-convert '/usr/share/pixmaps/archlinux-logo-text-dark.svg' -o archlinux-logo-text-dark.png
+  # rsvg-convert '/usr/share/pixmaps/archlinux-logo-text-dark.svg' -o archlinux-logo-text-dark.png
 }
 
 package() {
