@@ -1,19 +1,15 @@
-name: Ikaria Reconv Hyprland
+name: Ikaria Rebuild FileSystem
 
 on:
   push:
     branches: [main]
     paths:
-      - 'reconv/hyprland/**'
+      - 'rebuild/hyprland/**'
   workflow_dispatch:
-    inputs:
-      REL_TAGS:
-        description: "Tag Release"
-        required: false
-        default: "ikaria"
+
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   radova-package-build:
@@ -24,8 +20,8 @@ jobs:
       GIT_USER: ${{ github.repository_owner || 'radova-core' }}
       GIT_REPO: casteral
       GIT_BRAN: main
-      REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
-      PKG_DIRS: reconv/hyprland
+      REL_TAGS: ikaria
+      PKG_DIRS: rebuild/hyprland
       DBS_NAME: ikaria.db.tar.zst
       PKG_WORK: /tmp/builds-dir
       SRC_WORK: /tmp/source-dir
@@ -35,79 +31,41 @@ jobs:
       - name: 1. Checkout source repo
         uses: actions/checkout@v4
 
-      - name: 2. Install tools
+      - name: 2. Prepare Build System
         run: |
           set -euo pipefail
+
+          #-- reclaim space
+          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
+
+          #-- install dev packages
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm --needed pacman-contrib curl git github-cli gnupg gawk tar xz zstd gzip
+          pacman -Syu --noconfirm base-devel pacman-contrib git github-cli gnupg ca-certificates
+          
+          #-- directory validation
+          src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
+          test -f "${src_pkg_dir}/PKGBUILD"
+          
+          #-- prepare directory
+          rm -rf "${PKG_WORK}" "${SRC_WORK}"
+          mkdir -p "${PKG_WORK}" "${SRC_WORK}"
+          cp -a "${src_pkg_dir}/." "${PKG_WORK}/"
 
-      - name: 3. Download via pacman, Patch via meta.json, and Repack hyprland
+          #-- create builder user
+          id builder >/dev/null 2>&1 || useradd -m -G wheel builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${SRC_WORK}"
+
+      - name: 3. Build Package Normal
         run: |
           set -euo pipefail
 
-          meta_file="${GITHUB_WORKSPACE}/${PKG_DIRS}/meta.json"
-          [[ -f "$meta_file" ]] || { echo "::error::File ${meta_file} tidak ditemukan."; exit 1; }
-
-          rm -rf "${PKG_WORK}" "${SRC_WORK}"
-          mkdir -p "${PKG_WORK}" "${SRC_WORK}/var/lib/pacman" "${SRC_WORK}/unpack"
-
-          pacman -Sy --noconfirm -r "${SRC_WORK}" --cachedir "${SRC_WORK}"
-          pacman -Sw --noconfirm -r "${SRC_WORK}" --cachedir "${SRC_WORK}" hyprland
-
-          pkg_src=$(find "${SRC_WORK}" -maxdepth 1 -type f ! -name '*.sig' \
-            | grep -E '/hyprland-[0-9][^/]*\.pkg\.tar\.(zst|xz|gz)$' \
-            | sort -V | tail -n1 || true)
-          [[ -n "$pkg_src" && -s "$pkg_src" ]] || { echo "::error::Paket hyprland tidak ditemukan."; exit 1; }
-
-          pkg_name=$(basename "$pkg_src")
-          case "$pkg_name" in
-            *.pkg.tar.zst) comp="zstd" ;;
-            *.pkg.tar.xz)  comp="xz" ;;
-            *.pkg.tar.gz)  comp="gzip" ;;
-            *) echo "::error::Format kompresi tidak didukung: ${pkg_name}"; exit 1 ;;
-          esac
-
-          tar -xf "$pkg_src" -C "${SRC_WORK}/unpack"
-
-          patched=0
-          while IFS=$'\t' read -r src_rel dst_abs; do
-            [[ -z "$src_rel" || -z "$dst_abs" ]] && continue
-            src_path="${GITHUB_WORKSPACE}/${PKG_DIRS}/${src_rel}"
-            [[ -f "$src_path" ]] || src_path="${GITHUB_WORKSPACE}/${src_rel}"
-            dst_rel="${dst_abs#/}"
-            dst_path="${SRC_WORK}/unpack/${dst_rel}"
-
-            [[ -f "$src_path" ]] || { echo "::error::Source file tidak ditemukan: ${src_rel} (dicek di ${PKG_DIRS}/ dan root repo)"; exit 1; }
-            mkdir -p "$(dirname "$dst_path")"
-            cp -f --preserve=timestamps "$src_path" "$dst_path"
-            echo "Replaced /${dst_rel} <= ${src_path#${GITHUB_WORKSPACE}/}"
-            patched=$((patched + 1))
-          done < <(
-            awk -F'"' '
-              /"[^"]+": *"[^"]+"/ {
-                key = $2
-                val = $4
-                gsub(/\\/, "", val)
-                print key "\t" val
-              }
-            ' "$meta_file"
-          )
-
-          [[ "$patched" -gt 0 ]] || { echo "::error::Tidak ada mapping valid di ${meta_file}."; exit 1; }
-          rm -f "${SRC_WORK}/unpack/.MTREE"
-
-          new_pkg="${PKG_WORK}/${pkg_name}"
-          case "$comp" in
-            zstd) tar -C "${SRC_WORK}/unpack" -cf - . | zstd -T0 -19 -o "$new_pkg" ;;
-            xz)   tar -C "${SRC_WORK}/unpack" -cf - . | xz -T0 -c > "$new_pkg" ;;
-            gzip) tar -C "${SRC_WORK}/unpack" -cf - . | gzip -9 -c > "$new_pkg" ;;
-          esac
-
-          {
-            echo "PKG_FILE=${new_pkg}"
-            echo "PKG_NAME=${pkg_name}"
-          } >> "$GITHUB_ENV"
+          su - builder -c '
+            set -euo pipefail
+            cd "$1"
+            makepkg -sf --noconfirm
+          ' _ "$PKG_WORK"
 
       - name: 4. Sign Package with GPG
         env:
@@ -118,26 +76,29 @@ jobs:
           set -euo pipefail
 
           export GNUPGHOME="${GPG_HOME}"
-          rm -rf "${GNUPGHOME}"
           mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
           printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
           gpgconf --kill gpg-agent || true
 
           printf '%s\n' "$GPG_KEYS" | gpg --batch --import
-          gpg --list-secret-keys --keyid-format LONG
 
-          sig_file="${PKG_FILE}.sig"
-          rm -f "${sig_file}"
+          PKG_FILE=$(ls -t "${PKG_WORK}"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
+          PKG_NAME=$(basename "$PKG_FILE")
+          SIG_FILE="${PKG_FILE}.sig"
+          rm -f "${SIG_FILE}"
 
           gpg --batch --yes --pinentry-mode loopback \
             --passphrase "$GPG_PASS" \
             --default-key "$GPG_UNIQ" \
-            --detach-sign --no-armor -o "$sig_file" "$PKG_FILE"
+            --detach-sign --no-armor -o "$SIG_FILE" "$PKG_FILE"
 
-          gpg --verify "$sig_file" "$PKG_FILE"
-          echo "SIG_FILE=${sig_file}" >> "$GITHUB_ENV"
+          {
+            echo "PKG_FILE=$PKG_FILE"
+            echo "PKG_NAME=$PKG_NAME"
+            echo "SIG_FILE=$SIG_FILE"
+          } >> "$GITHUB_ENV"
 
-      - name: 5. Upload Into Release casteral
+      - name: 5. Upload Into Repo Release
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
@@ -152,7 +113,7 @@ jobs:
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: 6. Update Database ikaria in casteral
+      - name: 6. Update ikaria database
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
@@ -162,42 +123,41 @@ jobs:
 
           export GNUPGHOME="${GPG_HOME}"
 
-          page_dir="${RUNNER_TEMP}/casteral-pages"
-          db_work="${RUNNER_TEMP}/db-work"
-          rm -rf "$page_dir" "$db_work"
-          mkdir -p "$db_work"
+          PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
+          DTBS_DIR="${RUNNER_TEMP}/db-work"
+
+          if [ -e "$PAGE_DIR" ]; then
+            chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
+            rm -rf "$PAGE_DIR"
+          fi
+
+          rm -rf "$DTBS_DIR"
+          mkdir -p "$DTBS_DIR"
 
           git clone --branch "$GIT_BRAN" --depth 1 \
             "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
-            "$page_dir"
+            "$PAGE_DIR"
 
-          mkdir -p "${page_dir}/${REL_TAGS}"
-          rm -f "${page_dir}/${REL_TAGS}/${DBS_NAME}.sig"
-          cp "${page_dir}/${REL_TAGS}/${DBS_NAME}" "${db_work}/" 2>/dev/null || true
-          rm -f "${db_work}/${DBS_NAME}.sig"
-          cp "$PKG_FILE" "$SIG_FILE" "${db_work}/"
+          mkdir -p "$PAGE_DIR/ikaria"
+          cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
+          cp "$PKG_FILE" "$SIG_FILE" "$DTBS_DIR/"
 
-          pushd "$db_work" >/dev/null
+          pushd "$DTBS_DIR" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
-          if [[ -f "$DBS_NAME" ]]; then
-            GPG_TTY="" repo-remove "$DBS_NAME" hyprland || true
-          fi
           GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_NAME"
-          rm -f "$PKG_NAME" "$SIG_FILE"
+          rm -f "$PKG_NAME" "${PKG_NAME}.sig"
           popd >/dev/null
 
-          cp -f "${db_work}/${DBS_NAME}" "${page_dir}/${REL_TAGS}/${DBS_NAME}"
-          if [[ -f "${db_work}/${DBS_NAME}.sig" ]]; then
-            cp -f "${db_work}/${DBS_NAME}.sig" "${page_dir}/${REL_TAGS}/${DBS_NAME}.sig"
-          fi
+          rm -f "$PAGE_DIR/ikaria"/ikaria.*
+          cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
 
-          git -C "$page_dir" config user.name "almuhdilkarim"
-          git -C "$page_dir" config user.email "null@yuros.org"
-          git -C "$page_dir" add "${REL_TAGS}/"
-
-          if git -C "$page_dir" diff --cached --quiet; then
-            echo "Nothing change at ${REL_TAGS} database"
+          git -C "$PAGE_DIR" config user.name "almuhdilkarim"
+          git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
+          git -C "$PAGE_DIR" add ikaria/
+      
+          if git -C "$PAGE_DIR" diff --cached --quiet; then
+            echo "Nothing change at ikaria database"
           else
-            git -C "$page_dir" commit -m "radova chapter ${REL_TAGS}: repack and add ${PKG_NAME}"
-            git -C "$page_dir" push origin "$GIT_BRAN"
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${PKG_NAME}"
+            git -C "$PAGE_DIR" push origin "$GIT_BRAN"
           fi
