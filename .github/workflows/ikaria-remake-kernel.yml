@@ -82,7 +82,7 @@ jobs:
           ' _ "${PKG_WORK}" "${SRC_WORK}"
 
           echo "#--[3.4] Security Patching Fragment"
-          install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${SRC_WORK}/"secs.myfrag
+          install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${SRC_WORK}/"secs.frag
 
           echo "#--[3.5] Kernel Compiling Process"
           su - builder -c '
