@@ -5,11 +5,6 @@ on:
     paths:
       - 'rebuild/greetd/**'
   workflow_dispatch:
-    inputs:
-      REL_TAGS:
-        description: 'Tag Release'
-        required: false
-        default: 'ikaria'
 
 permissions:
   contents: read
@@ -23,7 +18,7 @@ jobs:
       GIT_USER: ${{ github.repository_owner || 'radova-core' }}
       GIT_REPO: casteral
       GIT_BRAN: main
-      REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
+      REL_TAGS: 'ikaria'
       PKG_DIRS: rebuild/greetd
       DBS_NAME: ikaria.db.tar.zst
       PKG_WORK: /tmp/builds-dir

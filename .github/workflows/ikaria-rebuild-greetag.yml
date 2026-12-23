@@ -5,11 +5,7 @@ on:
     paths:
       - 'rebuild/greetd-agreety/**'
   workflow_dispatch:
-    inputs:
-      REL_TAGS:
-        description: 'Tag Release'
-        required: false
-        default: 'ikaria'
+
 
 permissions:
   contents: read

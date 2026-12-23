@@ -8,11 +8,6 @@ on:
     paths:
       - "*"
   workflow_dispatch:
-    inputs:
-      REL_TAGS:
-        description: "Tag Release"
-        required: false
-        default: "ikaria"
 
 permissions:
   contents: read
@@ -26,7 +21,7 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       GIT_KEYS: ${{ secrets.REPO_KEYS }}
-      REL_TAGS: ${{ inputs.REL_TAGS || 'ikaria' }}
+      REL_TAGS: 'ikaria'
       PKG_DIRS: rebuild/kernels
       DBS_NAME: ikaria.db.tar.zst
       PKG_WORK: /tmp/builds-dir
