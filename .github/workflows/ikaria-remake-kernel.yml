@@ -63,7 +63,7 @@ jobs:
           echo "#--[3.2] Install configuration file"
           install -d -m 755 -o builder -g builder "${PKG_WORK}"
           install -m 755 -o builder -g builder "$PKG_DIRS/name.sh"  "${PKG_WORK}/name.sh"
-          install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg" "${PKG_WORK}/customization.cfg"
+          install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg" "${PKG_WORK}/main.cfg"
           
 
           echo "#--[3.3] Clone Repository Source"
@@ -86,12 +86,12 @@ jobs:
             source_dir="$2"
             cd "${source_dir}"
 
-            cp -f "${builds_dir}/main.cfg" "${source_dir}/customization.cfg"
+            cp -f "${builds_dir}/main.cfg" "${builds_dir}/customization.cfg"
 
             PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/main.cfg" \
               makepkg -so --noconfirm
 
-            "${builds_dir}/name.sh" "${source_dir}" "linux-radova-ikaria"
+            "${builds_dir}/name.sh" "${builds_dir}" "linux-radova-ikaria"
           ' _ "${PKG_WORK}" "${SRC_WORK}"
           
 
