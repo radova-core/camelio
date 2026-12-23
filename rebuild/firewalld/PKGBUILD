@@ -7,14 +7,29 @@ url="https://firewalld.org"
 arch=('any')
 license=('GPL-2.0-or-later')
 makedepends=('docbook-xsl' 'git' 'intltool' 'python' 'iptables')
+_configs=(
+    dmz.xml
+	external.xml
+	home.xml
+	internal.xml
+	public.xml
+	work.xml
+)
 source=("git+https://github.com/firewalld/firewalld.git#tag=v${pkgver}"
         'firewalld-sysconfigdir.patch'
         'fix_gettext_macros_path.patch'
-        'fix_gettext_domain.patch')
+        'fix_gettext_domain.patch'
+		"${_configs[@]}")
 sha256sums=('cc9286db442cbaa9c2c0c6d73126ddbd9397199af8943e37960981e34eb04b2b'
             '3b2e00f67680c2e620804eb28620d7370b4096851bcb5f6fec22460a21941ad9'
             '49f793aeaf2e87c834c734b37dc926c9579cc2ec0782e5fe297ee286df6c7ef6'
-            'ead062334024680698aa3065bf1122b874e5dc9db41b504dcdc3befabeac1e09')
+            'ead062334024680698aa3065bf1122b874e5dc9db41b504dcdc3befabeac1e09'
+            '0d94c0623334ef8ac7d45e0191127133ee7d2ca17a34f050e76f677d6e6d1acd'
+            '5136b82c939ab06a8b7db25dcc49e2003f99e1590e751d23c7bb585052a34068'
+            'd0bb3ac4ac3f6fb5c0510b03102ef32f8ffb9ce86d06de59a20b543e04c8088e'
+            '77a03f97547d65a7bad220a575f2093395f664e27b88e53b9eb2e8ba00b44212'
+            '839b5589551ffdf930539c3e6e300a6960e2bb69927b5726877529e775213cad'
+            '7f0a3a4178af96424744a85ed0c8f0d5b7e1783cc3a5b7c2b649213d35f69ee0')
 
 prepare() {
 	echo "Preparing ${pkgname}..."
@@ -98,14 +113,11 @@ package() {
 	_install fakeinstall/usr/share/man/man5/*
 	_install fakeinstall/usr/share/polkit-1/*
 
-	# Override default public zone to allow only SSH service
-	install -Dm644 /dev/stdin "${pkgdir}/usr/lib/firewalld/zones/public.xml" <<END
-<?xml version="1.0" encoding="utf-8"?>
-<zone>
-  <short>Public</short>
-  <description>For use in public areas. You do not trust the other computers on networks to not harm your computer. Only selected incoming connections are accepted.</description>
-  <service name="ssh"/>
-  <forward/>
-</zone>
-END
+	local cfg
+    for cfg in "${_configs[@]}"; do
+        install -Dm644 \
+            "${srcdir}/${cfg}" \
+            "${pkgdir}/etc/firewalld/zones/${cfg}"
+    done
+	
 }
