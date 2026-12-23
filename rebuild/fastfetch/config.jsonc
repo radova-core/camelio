@@ -1,0 +1,87 @@
+{
+    "$schema": "https://github.com/fastfetch-cli/fastfetch/raw/dev/doc/json_schema.json",
+    "logo": {
+        "source": "/etc/xdg/fastfetch/logo.txt",
+        "type": "file",
+        "color": {
+            "1": "38;2;161;0;0",
+            "2": "38;2;187;11;11",
+            "3": "38;2;216;0;15"
+        },
+        "padding": {
+            "top": 0,
+            "right": 3,
+            "left": 0
+        }
+    },
+    "display": {
+        "separator": "  ",
+        "key": {
+            "width": 13
+        },
+        "color": {
+            "keys": "38;2;216;0;15",
+            "title": "38;2;255;255;255"
+        }
+    },
+    "modules": [
+        "title",
+        {
+            "type": "separator",
+            "string": "─"
+        },
+        {
+            "type": "os",
+            "key": "󰣇 OS",
+            "format": "Radova Linux ({arch})"
+        },
+        {
+            "type": "kernel",
+            "key": " Kernel"
+        },
+        {
+            "type": "uptime",
+            "key": "󰅐 Uptime"
+        },
+        {
+            "type": "packages",
+            "key": "󰏖 Packages"
+        },
+        {
+            "type": "shell",
+            "key": " Shell"
+        },
+        {
+            "type": "wm",
+            "key": " WM"
+        },
+        {
+            "type": "terminal",
+            "key": " Terminal"
+        },
+        {
+            "type": "cpu",
+            "key": " CPU",
+            "format": "{name}"
+        },
+        {
+            "type": "gpu",
+            "key": "󰢮 GPU",
+            "format": "{name}"
+        },
+        {
+            "type": "memory",
+            "key": " Memory"
+        },
+        {
+            "type": "disk",
+            "key": "󰋊 Disk",
+            "folders": "/"
+        },
+        "break",
+        {
+            "type": "colors",
+            "symbol": "circle"
+        }
+    ]
+}

@@ -1,0 +1,75 @@
+[accessibility]
+ui_scale = 0.85
+
+[lockscreen]
+blur_intensity = 0.4
+tint_intensity = 0.75
+
+[lockscreen_widgets]
+enabled = true
+schema_version = 2
+widget_order = [
+    "lockscreen-clock@eDP-1",
+    "lockscreen-date@eDP-1",
+    "lockscreen-login-box@eDP-1"
+]
+
+    [lockscreen_widgets.widget."lockscreen-clock@eDP-1"]
+    box_height = 92.0
+    box_width = 260.0
+    cx = 683.0
+    cy = 160.0
+    enabled = true
+    output = "eDP-1"
+    placement_height = 768.0
+    placement_width = 1366.0
+    rotation = 0.0
+    type = "clock"
+
+        [lockscreen_widgets.widget."lockscreen-clock@eDP-1".settings]
+        background_opacity = 0.0
+        format = "{:%H:%M:%S}"
+
+    [lockscreen_widgets.widget."lockscreen-date@eDP-1"]
+    box_height = 32.0
+    box_width = 260.0
+    cx = 683.0
+    cy = 225.0
+    enabled = true
+    output = "eDP-1"
+    placement_height = 768.0
+    placement_width = 1366.0
+    rotation = 0.0
+    type = "clock"
+
+        [lockscreen_widgets.widget."lockscreen-date@eDP-1".settings]
+        background_opacity = 0.0
+        format = "{:%A, %d %B %Y}"
+
+    [lockscreen_widgets.widget."lockscreen-login-box@eDP-1"]
+    box_height = 175.0
+    box_width = 540.0
+    cx = 683.0
+    cy = 555.0
+    enabled = true
+    output = "eDP-1"
+    placement_height = 768.0
+    placement_width = 1366.0
+    rotation = 0.0
+    type = "login_box"
+
+        [lockscreen_widgets.widget."lockscreen-login-box@eDP-1".settings]
+        background_color = "surface_container"
+        background_opacity = 0.0
+        background_radius = 16.0
+        center_password_text = true
+        input_opacity = 1.0
+        input_radius = 16.0
+        show_caps_lock = false
+        show_keyboard_layout = false
+        show_login_button = false
+        show_media = true
+        show_password_reveal = false
+        show_session_buttons = true
+        show_unlock_hint = false
+        show_weather = false

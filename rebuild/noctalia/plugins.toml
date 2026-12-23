@@ -1,0 +1,12 @@
+[plugins]
+enabled = [
+    "noctalia/screen_recorder"
+]
+
+auto_update = "none"
+
+[[plugins.source]]
+name = "radova-bundled"
+kind = "path"
+location = "/usr/share/radova/plugins"
+enabled = true
