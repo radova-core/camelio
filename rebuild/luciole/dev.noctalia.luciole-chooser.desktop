@@ -2,6 +2,6 @@
 Type=Application
 Name=File Chooser
 Exec=luciole --file-chooser-service
-Icon=system-file-manager
+Icon=folder
 Terminal=false
 NoDisplay=true
