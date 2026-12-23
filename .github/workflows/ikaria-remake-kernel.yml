@@ -63,7 +63,7 @@ jobs:
           echo "#--[3.2] Install configuration file"
           install -d -m 755 -o builder -g builder "${PKG_WORK}"
           install -m 755 -o builder -g builder "$PKG_DIRS/name.sh"  "${PKG_WORK}/name.sh"
-          install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg" "${PKG_WORK}/main.cfg"
+          install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg" "${PKG_WORK}/customization.cfg"
           
 
           echo "#--[3.3] Clone Repository Source"
