@@ -2,10 +2,9 @@
 # Contributor: Eric Engestrom <aur [at] engestrom [dot] ch>
 # Contributor: Kenny Levinsen <aur [at] kl [dot] wtf>
 
-pkgbase=greetd
-pkgname=($pkgbase $pkgbase-agreety)
+pkgname=greetd
 pkgver=0.10.3
-pkgrel=2
+pkgrel=3
 options=('!debug')
 pkgdesc='Generic greeter daemon'
 arch=(x86_64)
@@ -13,7 +12,10 @@ url="https://git.sr.ht/~kennylevinsen/$pkgbase"
 license=(GPL-3.0-only)
 depends=(glibc
          libgcc
-         systemd)
+         systemd
+         pam
+         greetd-agreety
+         greetd-greeter)
 makedepends=(cargo
              scdoc)
 # optdepends=('greetd-gtkgreet: Simple GTK based greeter'
@@ -21,6 +23,9 @@ makedepends=(cargo
 #             'greetd-wlgreet: Wayland greeter')
 #             'greetd-tuigreet: A console UI greeter')
 #             'greetd-regreet: Wayland greeter')
+backup=("etc/greetd/config.toml"
+        "etc/greetd/niri.kdl"
+        "etc/pam.d/greetd")
 _archive="$pkgbase-$pkgver"
 source=("$_archive.tar.gz::$url/archive/$pkgver.tar.gz"
         "$pkgbase.sysusers"
@@ -51,42 +56,19 @@ build() {
 check() {
 	echo "running tests"
 	cd "$_archive"
-	cargo test --frozen --all-features
+	cargo test --frozen --all-features -p greetd -p greetd_ipc
 }
 
-package_greetd() {
-	echo "install greetd"
-	# The default config uses agreety, so even though people can substitute
-	# other packages that provide a greeter we should keep the agreety dependency
-	# until installing a different one would work without manual intervention.
-	depends+=("$pkgbase-agreety"
-	          "$pkgbase-greeter"
-	          pam)
-	backup=("etc/$pkgbase/config.toml"
-	        "etc/$pkgbase/niri.kdl"
-	        "etc/pam.d/$pkgbase")
-	cd "$_archive"
-	install -Dm0755 -t "$pkgdir/usr/bin/" "target/release/$pkgname"
-	install -Dm0644 -t "$pkgdir/usr/lib/systemd/system/" "$pkgname.service"
+package() {
+    cd "$_archive"
+    install -Dm0755 -t "$pkgdir/usr/bin/" target/release/greetd
+    install -Dm0644 -t "$pkgdir/usr/lib/systemd/system/" greetd.service
 
-	echo "update custom configuration"
+    install -Dm0644 "$srcdir/config.toml" "$pkgdir/etc/greetd/config.toml"
+    install -Dm0644 "$srcdir/niri.kdl" "$pkgdir/etc/greetd/niri.kdl"
+    install -Dm0644 "$srcdir/greetd.pam" "$pkgdir/etc/pam.d/greetd"
+    install -Dm0644 "$srcdir/greetd.sysusers" "$pkgdir/usr/lib/sysusers.d/greetd.conf"
 
-	install -Dm0644 "$srcdir/config.toml" "$pkgdir/etc/$pkgname/config.toml"
-	install -Dm0644 "$srcdir/niri.kdl" "$pkgdir/etc/$pkgname/niri.kdl"
-
-	install -Dm0644 "../$pkgname.pam" "$pkgdir/etc/pam.d/$pkgname"
-	install -Dm0644 "../$pkgname.sysusers" "$pkgdir/usr/lib/sysusers.d/$pkgname.conf"
-	make -C man DESTDIR="$pkgdir" PREFIX=/usr install
-	find "$pkgdir" -type f -name '*agreety*' -delete
-}
-
-package_greetd-agreety() {
-	depends=(glibc
-	         libgcc
-	         "$pkgbase")
-	provides=("$pkgbase-greeter")
-	cd "$_archive"
-	install -Dm0755 -t "$pkgdir/usr/bin/" "target/release/${pkgname#*-}"
-	make -C man DESTDIR="$pkgdir" PREFIX=/usr install
-	find "$pkgdir" -type f -name '*greetd*' -delete
+    make -C man DESTDIR="$pkgdir" PREFIX=/usr install
+    find "$pkgdir" -type f -name '*agreety*' -delete
 }
