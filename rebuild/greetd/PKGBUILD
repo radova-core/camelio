@@ -6,6 +6,7 @@ pkgbase=greetd
 pkgname=($pkgbase $pkgbase-agreety)
 pkgver=0.10.3
 pkgrel=2
+options=('!debug')
 pkgdesc='Generic greeter daemon'
 arch=(x86_64)
 url="https://git.sr.ht/~kennylevinsen/$pkgbase"
