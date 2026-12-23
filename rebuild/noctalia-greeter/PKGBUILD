@@ -3,7 +3,7 @@
 
 pkgname=noctalia-greeter
 pkgver=1.r347.g35e9114
-pkgrel=2
+pkgrel=3
 provides=(greetd-greeter)
 pkgdesc='Noctalia Greeter with Radova customizations'
 arch=('x86_64')
@@ -56,12 +56,14 @@ source=(
   'noctalia-greeter-radova.patch'
   'radova-wallpaper-greeter.png'
   'sync.toml'
+  'greeter.toml'
 )
 
 sha256sums=('SKIP'
             'e342d42c2b934e8a4ca33e471291aa74cfb9262b4500ee2133f4af79ceca6541'
             'e6ebb39fb2f508c83ae224b3398c06c9689a6bc30a3a43036c4ece8235880326'
-            'd85ba7a8cddf8d25267f195e5c50cec5acb606f9e51875d7ddb5c4bdfdc80e87')
+            '43d8981769ef50c138f0c37a9ccdcb46f18e4f25ebc808ebe53ea54729d8cbbb'
+            '6b533e08653a804e586d7af674dfbf53d72dea2b2b04bdb9dfdbd4d232d50ad7')
 
 pkgver() {
   cd "${srcdir}/noctalia-greeter"
@@ -107,14 +109,15 @@ package() {
     "${pkgdir}/usr/share/noctalia-greeter/radova-wallpaper-greeter.png"
 
 
+  install -Dm644 -t "${pkgdir}/usr/share/noctalia-greeter/" \
+    "${srcdir}/sync.toml" \
+    "${srcdir}/greeter.toml"
+
   install -dm755 "${pkgdir}/usr/lib/tmpfiles.d"
   printf '%s\n' \
     'C /var/lib/noctalia-greeter/sync.toml 0644 greeter greeter - /usr/share/noctalia-greeter/sync.toml' \
+    'C /var/lib/noctalia-greeter/greeter.toml 0644 greeter greeter - /usr/share/noctalia-greeter/greeter.toml' \
     > "${pkgdir}/usr/lib/tmpfiles.d/noctalia-greeter-radova.conf"
-
-  install -Dm644 \
-    "${srcdir}/sync.toml" \
-    "${pkgdir}/usr/share/noctalia-greeter/sync.toml"
 
   # Install greetd configuration example.
   cat <<'EOF' > "${srcdir}/config.toml.example"
