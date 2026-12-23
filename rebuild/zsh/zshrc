@@ -12,6 +12,6 @@ plugins=(git)
 
 source $ZSH/oh-my-zsh.sh
 
-if [[ $- == *i* ]] && command -v fastfetch >/dev/null 2>&1; then
+if [[ $EUID -ne 0 ]] && [[ -o interactive ]] && command -v fastfetch >/dev/null 2>&1; then
   fastfetch
 fi
