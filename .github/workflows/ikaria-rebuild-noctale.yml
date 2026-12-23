@@ -1,0 +1,163 @@
+name: Ikaria Rebuild Noctalia
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'rebuild/noctalia/**'
+  workflow_dispatch:
+
+
+permissions:
+  contents: read
+
+jobs:
+  radova-package-build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    env:
+      GIT_USER: ${{ github.repository_owner || 'radova-core' }}
+      GIT_REPO: casteral
+      GIT_BRAN: main
+      REL_TAGS: ikaria
+      PKG_DIRS: rebuild/noctalia
+      DBS_NAME: ikaria.db.tar.zst
+      PKG_WORK: /tmp/builds-dir
+      SRC_WORK: /tmp/source-dir
+      GPG_HOME: /tmp/gpgkey-dir
+
+    steps:
+      - name: 1. Checkout source repo
+        uses: actions/checkout@v4
+
+      - name: 2. Prepare Build System
+        run: |
+          set -euo pipefail
+
+          #-- reclaim space
+          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
+
+          #-- install dev packages
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm base-devel pacman-contrib git github-cli gnupg ca-certificates
+          
+          #-- directory validation
+          src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
+          test -f "${src_pkg_dir}/PKGBUILD"
+          
+          #-- prepare directory
+          rm -rf "${PKG_WORK}" "${SRC_WORK}"
+          mkdir -p "${PKG_WORK}" "${SRC_WORK}"
+          cp -a "${src_pkg_dir}/." "${PKG_WORK}/"
+
+          #-- create builder user
+          id builder >/dev/null 2>&1 || useradd -m -G wheel builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${SRC_WORK}"
+
+      - name: 3. Build Package Normal
+        run: |
+          set -euo pipefail
+
+          su - builder -c '
+            set -euo pipefail
+            cd "$1"
+            makepkg -sf --noconfirm
+          ' _ "$PKG_WORK"
+
+      - name: 4. Sign Package with GPG
+        env:
+          GPG_KEYS: ${{ secrets.PGPG_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          export GNUPGHOME="${GPG_HOME}"
+          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+          printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
+          gpgconf --kill gpg-agent || true
+
+          printf '%s\n' "$GPG_KEYS" | gpg --batch --import
+
+          PKG_FILE=$(ls -t "${PKG_WORK}"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
+          PKG_NAME=$(basename "$PKG_FILE")
+          SIG_FILE="${PKG_FILE}.sig"
+          rm -f "${SIG_FILE}"
+
+          gpg --batch --yes --pinentry-mode loopback \
+            --passphrase "$GPG_PASS" \
+            --default-key "$GPG_UNIQ" \
+            --detach-sign --no-armor -o "$SIG_FILE" "$PKG_FILE"
+
+          {
+            echo "PKG_FILE=$PKG_FILE"
+            echo "PKG_NAME=$PKG_NAME"
+            echo "SIG_FILE=$SIG_FILE"
+          } >> "$GITHUB_ENV"
+
+      - name: 5. Upload Into Repo Release
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+        run: |
+          set -euo pipefail
+
+          gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
+            gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
+              --title "IKARIA" \
+              --notes "Ikaria Chapter Packages Repository"
+
+          gh release upload "$REL_TAGS" "$PKG_FILE" "$SIG_FILE" \
+            --repo "$GIT_USER/$GIT_REPO" \
+            --clobber
+
+      - name: 6. Update ikaria database
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          export GNUPGHOME="${GPG_HOME}"
+
+          PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
+          DTBS_DIR="${RUNNER_TEMP}/db-work"
+
+          if [ -e "$PAGE_DIR" ]; then
+            chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
+            rm -rf "$PAGE_DIR"
+          fi
+
+          rm -rf "$DTBS_DIR"
+          mkdir -p "$DTBS_DIR"
+
+          git clone --branch "$GIT_BRAN" --depth 1 \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
+            "$PAGE_DIR"
+
+          mkdir -p "$PAGE_DIR/ikaria"
+          cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
+          cp "$PKG_FILE" "$SIG_FILE" "$DTBS_DIR/"
+
+          pushd "$DTBS_DIR" >/dev/null
+          echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_NAME"
+          rm -f "$PKG_NAME" "${PKG_NAME}.sig"
+          popd >/dev/null
+
+          rm -f "$PAGE_DIR/ikaria"/ikaria.*
+          cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
+
+          git -C "$PAGE_DIR" config user.name "almuhdilkarim"
+          git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
+          git -C "$PAGE_DIR" add ikaria/
+      
+          if git -C "$PAGE_DIR" diff --cached --quiet; then
+            echo "Nothing change at ikaria database"
+          else
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${PKG_NAME}"
+            git -C "$PAGE_DIR" push origin "$GIT_BRAN"
+          fi
