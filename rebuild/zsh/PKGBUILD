@@ -21,7 +21,8 @@ source=(
   'zshrc'
 )
 sha512sums=('400c6ef6fea6e106dab299a089a38d19027435597be4a8cdfaae1b9e8cbbc72248c69bbc54634e93c8b9131a1aedf8837006ba8baf78bac3cf484bac7102b5ac'
-            'b287e00d8de4dc4cfb1c52bb2aef1d4b191de3512baad4c91dc81e78ddc3e5bb07297f43924b022ac44ff401a348d8a9fa366e19ddc8ea1ea72df311f5ed0034')
+            'b287e00d8de4dc4cfb1c52bb2aef1d4b191de3512baad4c91dc81e78ddc3e5bb07297f43924b022ac44ff401a348d8a9fa366e19ddc8ea1ea72df311f5ed0034'
+            '7d9fb84a41742cab5344780b7933070d8801b0096e618039a9eca1c273dd53dbf22480b5cc162aabf2ac4f47be69bc088ecb146a3638672cf8d9fd4bb1aaf4c4')
 
 prepare() {
   echo "Preparing ${pkgbase}..."
