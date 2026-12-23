@@ -77,7 +77,7 @@ jobs:
           ' _ "${PKG_WORK}" "${SRC_WORK}"
 
           echo "#--[3.4] Security Patching Fragment"
-          install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${SRC_WORK}/"secs.myfrag
+          #install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${SRC_WORK}/"secs.myfrag
 
           echo "#--[3.5] Kernel Compiling Process"
           su - builder -c '
@@ -89,7 +89,7 @@ jobs:
             cp -f "${builds_dir}/main.cfg" "${builds_dir}/customization.cfg"
 
             PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/main.cfg" \
-              makepkg -so --noconfirm
+              makepkg -so --noconfirm 2>&1 | tee /tmp/makepkg.log
 
             "${builds_dir}/name.sh" "${builds_dir}" "linux-radova-ikaria"
           ' _ "${PKG_WORK}" "${SRC_WORK}"
