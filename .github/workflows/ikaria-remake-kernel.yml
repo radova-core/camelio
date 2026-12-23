@@ -1,6 +1,10 @@
 name: Ikaria Builds Linux Kernel
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - 'rebuild/kernels/**'
   workflow_dispatch:
     inputs:
       REL_TAGS:
@@ -87,11 +91,11 @@ jobs:
             source_dir="$2"
             cd "${source_dir}"
 
-            PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${source_dir}/"main.cfg makepkg -s --nobuild --noconfirm < /dev/null
+            PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/"main.cfg makepkg -s --nobuild --noconfirm < /dev/null
 
-            "${source_dir}/name.sh" "${source_dir}" "linux-radova-ikaria"
+            "${builds_dir}/name.sh" "${source_dir}" "linux-radova-ikaria"
 
-            PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${source_dir}/"main.cfg makepkg -e --noconfirm < /dev/null
+            PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/"main.cfg makepkg -e --noconfirm < /dev/null
           ' _  ${PKG_WORK} "${SRC_WORK}"
           
 
