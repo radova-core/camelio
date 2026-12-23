@@ -3,7 +3,7 @@
 pkgname=niri
 pkgver=26.04
 pkgrel=2
-pkgdesc="A scrollable-tiling Wayland compositor (Radova Linux configuration)"
+pkgdesc="A scrollable-tiling Wayland compositor"
 url="https://github.com/niri-wm/niri"
 arch=('x86_64')
 license=('GPL-3.0-or-later')
@@ -29,139 +29,83 @@ makedepends=(
 	rust
 )
 optdepends=(
-	"kitty: default terminal emulator"
-	"firefox: default web browser"
-	"file-manager: default Luciole file manager"
+	"alacritty: a suggested GPU-accelerated terminal emulator"
 	"bash: for niri-session script"
+	"fuzzel: a suggested Wayland application launcher"
+	"mako: a suggested Wayland notification daemon"
 	"org.freedesktop.secrets: for apps to rely on secrets portal"
+	"swaybg: a suggested Wayland wallpaper tool"
+	"swaylock: a suggested Wayland screen locker"
+	"waybar: a suggested Wayland customizable desktop bar"
 	"xwayland-satellite: for running X11 apps in XWayland"
 	"xdg-desktop-portal-gtk: a suggested XDG desktop portal"
 	"xdg-desktop-portal-gnome: a XDG desktop portal required for screencasting"
 )
 provides=('wayland-compositor')
-backup=(
-	'etc/niri/config.kdl'
-	'etc/niri/noctalia.kdl'
-)
-source=(
-	"git+${url}.git#tag=v${pkgver}"
+source=("git+${url}.git#tag=v${pkgver}"
 	'switch_to_libdisplay-info-rs_0.4.0_fork.patch'
 	'config.kdl'
-	'config.kdl.sig'
-	'noctalia.kdl'
-	'noctalia.kdl.sig'
-)
-validpgpkeys=(
-	'3BAD327AA3C2B7CFBDCE6DE166265B36FACCAA3D' # Sultan Fajar Ramadhan <sultan@radova.org>
-)
+	'noctalia.kdl')
 sha512sums=('abd2a2e523ffebfc08b178d9e55cdb836216c570459e0d3b3cd6d792e3fbde187a14072d27a495317f23aad4630169797b523503855cff705aa9dccad46bdd44'
-            '2fbaa4cf7d6609006b29b532e8702ed65446c681abb98a30bf579da3c0a9a56320c6cedb8d50abdabf896db92cec837dbac28648048a7c4f692db2f45f5fcbcb'
-            '5502acf96ffb2c0436b0fcc9a43f5015eeefd49e894e9e5039f475e2a87d3f8ede714a41f330e01f3be2f2e320f348c39cfd80005df2fb302569f1bfb6d4d72e'
-            'SKIP'
-            '8b512fd4e7b1a8383e16c555d6a8e75a460f62bd61604958dbc9b3a6aa8aac73a5c9ac451598adf4447b3d0d6b39d9355f93335fc02e9624648b03498f5f9776'
-            'SKIP')
+            '2fbaa4cf7d6609006b29b532e8702ed65446c681abb98a30bf579da3c0a9a56320c6cedb8d50abdabf896db92cec837dbac28648048a7c4f692db2f45f5fcbcb')
 b2sums=('8249fffaa4bc22d198c5bc26c87c3c04dff80d1afda01a37aa79e9b754d5b92dc173debe251a242de0d96752205184f07e926699dae1cb70121eda8e7485ff51'
-        '47e5bb21e3aaf0330a28e3898c269c687911d3bdde58c07a484d2fc1b739fcf0aac2c1d034de379f5fd86369424cfa74de6a999bcc1a5b31ce8b3cc6384b8d5c'
-        '1448793115ab430b40152bd7dfc57690201d9912aaba07cb816b6677bd1c37c0e12a1c0e7ad88d7cbaa52558a5d5b79493f198fc75f7f51241492210e72091d1'
-        'SKIP'
-        'd91c3e84fb14c441d1a6c0232514a1c6f6930acd5fd64ba7103221a4e1d03a6bc6b7f8b0468878c3dc65df5113258a662bdd9f857ae28c4d0ce6404d04dcc7e9'
-        'SKIP')
-
-_step() {
-	local desc="$1" status
-	shift
-	msg "Starting: $desc..."
-	if "$@"; then
-		msg2 "SUCCESS: $desc completed."
-	else
-		status=$?
-		error "FAILED: $desc encountered an error (exit code $status)."
-		return "$status"
-	fi
-}
+        '47e5bb21e3aaf0330a28e3898c269c687911d3bdde58c07a484d2fc1b739fcf0aac2c1d034de379f5fd86369424cfa74de6a999bcc1a5b31ce8b3cc6384b8d5c')
 
 prepare() {
-	msg "Starting Niri source preparation..."
-	cd "${pkgname}" || { error "FAILED: Unable to enter ${pkgname} directory."; return 1; }
+	echo "Preparing ${pkgname}..."
+	cd "${pkgname}"
 
-	_step "Applying libdisplay-info-rs 0.4.0 fork patch" \
-		patch -Np1 -i "${srcdir}/switch_to_libdisplay-info-rs_0.4.0_fork.patch" || return $?
+	# Patch to switch to a libdisplay-info-rs fork with support for libdisplay 0.4.0
+	# See https://github.com/Smithay/libdisplay-info-rs/issues/19#issuecomment-7752252866
+	# and https://github.com/niri-wm/niri/pull/4916
+	patch -Np1 -i "${srcdir}/switch_to_libdisplay-info-rs_0.4.0_fork.patch"
 
-	_step "Fetching locked Cargo dependencies" \
-		cargo fetch --locked --target "$(rustc --print host-tuple)" || return $?
-
-	msg2 "SUCCESS: Niri source preparation completed."
+	cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
-	msg "Starting Niri build process..."
-	cd "${pkgname}" || { error "FAILED: Unable to enter ${pkgname} directory."; return 1; }
+	echo "Building ${pkgname}..."
+	cd "${pkgname}"
 
 	CFLAGS+=(' -ffat-lto-objects')
-	_step "Compiling Niri release binary" \
-		cargo build --frozen --release --features default || return $?
+	cargo build --frozen --release --features default
 
+	# Generate shell completions
 	for shell in bash fish zsh; do
-		msg "Starting: Generating ${shell} shell completions..."
-		if cargo run --frozen --release --bin niri -- completions "${shell}" > "${shell}-completions"; then
-			msg2 "SUCCESS: Generating ${shell} shell completions completed."
-		else
-			error "FAILED: Could not generate ${shell} shell completions."
-			return 1
-		fi
+		cargo run --frozen --release --bin niri -- \
+			completions "${shell}" > "${shell}-completions"
 	done
-
-	msg2 "SUCCESS: Niri build completed."
 }
 
 check() {
-	msg "Starting Niri test suite..."
-	cd "${pkgname}" || { error "FAILED: Unable to enter ${pkgname} directory."; return 1; }
+	echo "Running tests for ${pkgname}..."
+	cd "${pkgname}"
 
 	export XDG_RUNTIME_DIR="$(mktemp -d)"
-	export RAYON_NUM_THREADS=1
-	_step "Running Cargo unit tests" \
-		cargo test --all --exclude niri-visual-tests --frozen || return $?
-
-	msg2 "SUCCESS: Niri test suite completed."
+	export RAYON_NUM_THREADS=1 # required so we can build in environments with _many_ threads
+	cargo test --all --exclude niri-visual-tests --frozen
 }
 
 package() {
-	msg "Starting Niri packaging process..."
-	cd "${pkgname}" || { error "FAILED: Unable to enter ${pkgname} directory."; return 1; }
+	echo "Installing ${pkgname}..."
+	cd "${pkgname}"
 
-	_step "Installing Niri binaries" \
-		install -Dm 755 "target/release/${pkgname}" "${pkgdir}/usr/bin/${pkgname}" || return $?
-	_step "Installing niri-session script" \
-		install -Dm 755 "resources/${pkgname}-session" "${pkgdir}/usr/bin/${pkgname}-session" || return $?
+	install -Dm 755 "target/release/${pkgname}" "${pkgdir}/usr/bin/${pkgname}"
+	install -Dm 755 "resources/${pkgname}-session" "${pkgdir}/usr/bin/${pkgname}-session"
 
-	_step "Installing systemd user units" \
-		install -Dm 644 "resources/${pkgname}.service" "${pkgdir}/usr/lib/systemd/user/${pkgname}.service" || return $?
-	_step "Installing systemd shutdown target" \
-		install -Dm 644 "resources/${pkgname}-shutdown.target" "${pkgdir}/usr/lib/systemd/user/${pkgname}-shutdown.target" || return $?
+	install -Dm 644 "resources/${pkgname}.service" "${pkgdir}/usr/lib/systemd/user/${pkgname}.service"
+	install -Dm 644 "resources/${pkgname}-shutdown.target" "${pkgdir}/usr/lib/systemd/user/${pkgname}-shutdown.target"
 
-	_step "Installing Wayland session desktop entry" \
-		install -Dm 644 "resources/${pkgname}.desktop" "${pkgdir}/usr/share/wayland-sessions/${pkgname}.desktop" || return $?
-	_step "Installing XDG desktop portal configuration" \
-		install -Dm 644 "resources/${pkgname}-portals.conf" "${pkgdir}/usr/share/xdg-desktop-portal/${pkgname}-portals.conf" || return $?
+	install -Dm 644 "resources/${pkgname}.desktop" "${pkgdir}/usr/share/wayland-sessions/${pkgname}.desktop"
+	install -Dm 644 "resources/${pkgname}-portals.conf" "${pkgdir}/usr/share/xdg-desktop-portal/${pkgname}-portals.conf"
 
-	_step "Installing default documentation files" \
-		install -Dm 644 resources/default-config.kdl "${pkgdir}/usr/share/doc/${pkgname}/default-config.kdl" || return $?
-	_step "Installing README.md" \
-		install -Dm 644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md" || return $?
+	install -Dm 644 resources/default-config.kdl "${pkgdir}/usr/share/doc/${pkgname}/default-config.kdl"
+	install -Dm 644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
 
-	_step "Installing bash completions" \
-		install -Dm 644 bash-completions "${pkgdir}/usr/share/bash-completion/completions/niri" || return $?
-	_step "Installing fish completions" \
-		install -Dm 644 fish-completions "${pkgdir}/usr/share/fish/vendor_completions.d/niri.fish" || return $?
-	_step "Installing zsh completions" \
-		install -Dm 644 zsh-completions "${pkgdir}/usr/share/zsh/site-functions/_niri" || return $?
+	install -Dm 644 bash-completions "${pkgdir}/usr/share/bash-completion/completions/niri"
+	install -Dm 644 fish-completions "${pkgdir}/usr/share/fish/vendor_completions.d/niri.fish"
+	install -Dm 644 zsh-completions "${pkgdir}/usr/share/zsh/site-functions/_niri"
 
-	# Install Radova global Niri configurations
-	_step "Installing Radova default config.kdl to /etc/niri" \
-		install -Dm 644 "${srcdir}/config.kdl" "${pkgdir}/etc/niri/config.kdl" || return $?
-	_step "Installing Radova Noctalia theme noctalia.kdl to /etc/niri" \
-		install -Dm 644 "${srcdir}/noctalia.kdl" "${pkgdir}/etc/niri/noctalia.kdl" || return $?
-
-	msg2 "SUCCESS: Niri packaging completed."
+	install -Dm 644 "${srcdir}/config.kdl" "${pkgdir}/etc/skel/.config/niri/config.kdl"
+	install -Dm 644 "${srcdir}/noctalia.kdl" "${pkgdir}/etc/skel/.config/niri/noctalia.kdl"
 }
