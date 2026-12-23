@@ -7,6 +7,7 @@ pkgdesc="A scrollable-tiling Wayland compositor"
 url="https://github.com/niri-wm/niri"
 arch=('x86_64')
 license=('GPL-3.0-or-later')
+options=('!debug')
 depends=(
 	cairo
 	glib2
