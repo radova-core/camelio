@@ -26,6 +26,7 @@ sha512sums=('400c6ef6fea6e106dab299a089a38d19027435597be4a8cdfaae1b9e8cbbc72248c
             'b287e00d8de4dc4cfb1c52bb2aef1d4b191de3512baad4c91dc81e78ddc3e5bb07297f43924b022ac44ff401a348d8a9fa366e19ddc8ea1ea72df311f5ed0034'
             'aba6ed0f1d399d1e9f6b86b98478621e6304fd7618d2b2a22872a63f35babd18a18e6e60c9aab7ba32c6ba84ce65ebeadd29447a79bbc44577ccc0534e1243c2'
             'SKIP')
+backup=('etc/zsh/zprofile' 'etc/zsh/zshrc')
 
 prepare() {
   echo "Preparing ${pkgbase}..."

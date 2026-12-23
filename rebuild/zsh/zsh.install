@@ -1,36 +1,14 @@
 #!/bin/sh
 
 post_install() {
-  grep -qx '/bin/zsh' etc/shells || echo '/bin/zsh' >> etc/shells
-  grep -qx '/usr/bin/zsh' etc/shells || echo '/usr/bin/zsh' >> etc/shells
-
-  # Ubah default shell untuk useradd
-  if [ -f etc/default/useradd ]; then
-    sed -i 's|^SHELL=.*|SHELL=/usr/bin/zsh|' etc/default/useradd
-  fi
-
-  # Ubah shell root ke zsh
-  chsh -s /usr/bin/zsh root >/dev/null 2>&1 || true
-
-  # Ubah shell semua user biasa yang ada di /home ke zsh
-  for user_dir in /home/*; do
-    if [ -d "$user_dir" ]; then
-      username=$(basename "$user_dir")
-      if id "$username" >/dev/null 2>&1; then
-        chsh -s /usr/bin/zsh "$username" >/dev/null 2>&1 || true
-        [ -f "$user_dir/.zshrc" ] || cp -f /etc/skel/.zshrc "$user_dir/.zshrc" && chown "$username:$username" "$user_dir/.zshrc"
-      fi
-    fi
-  done
+	grep -qe '^/bin/zsh$' etc/shells || echo '/bin/zsh' >> etc/shells
+	grep -qe '^/usr/bin/zsh$' etc/shells || echo '/usr/bin/zsh' >> etc/shells
 }
 
 post_upgrade() {
-  post_install
+	post_install
 }
 
-post_remove() {
-  sed -i -r '/^(\/usr)?\/bin\/zsh$/d' etc/shells
-  if [ -f etc/default/useradd ]; then
-    sed -i 's|^SHELL=/usr/bin/zsh|SHELL=/bin/bash|' etc/default/useradd
-  fi
+pre_remove() {
+	sed -i -r '/^(\/usr)?\/bin\/zsh$/d' etc/shells
 }
