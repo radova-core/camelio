@@ -3,7 +3,8 @@
 
 pkgname=noctalia-greeter
 pkgver=1.r347.g35e9114
-pkgrel=1
+pkgrel=2
+provides=(greetd-greeter)
 pkgdesc='Noctalia Greeter with Radova customizations'
 arch=('x86_64')
 url='https://github.com/noctalia-dev/noctalia-greeter'
@@ -71,7 +72,6 @@ pkgver() {
 }
 
 prepare() {
-  echo "preparing ${_upstream}"
   cd "${srcdir}/noctalia-greeter"
 
   git apply --3way --whitespace=nowarn \
@@ -107,10 +107,10 @@ package() {
     "${pkgdir}/usr/share/noctalia-greeter/radova-wallpaper-greeter.png"
 
 
-  echo "Install Radova synchronized appearance configuration."
-  install -dm750 "${pkgdir}/var/lib/noctalia-greeter"
-  install -Dm644 "${srcdir}/sync.toml" "${pkgdir}/var/lib/noctalia-greeter/sync.toml"
-  chown -R greeter:greeter "${pkgdir}/var/lib/noctalia-greeter"
+  install -dm755 "${pkgdir}/usr/lib/tmpfiles.d"
+  printf '%s\n' \
+    'C /var/lib/noctalia-greeter/sync.toml 0644 greeter greeter - /usr/share/noctalia-greeter/sync.toml' \
+    > "${pkgdir}/usr/lib/tmpfiles.d/noctalia-greeter-radova.conf"
 
   install -Dm644 \
     "${srcdir}/sync.toml" \
