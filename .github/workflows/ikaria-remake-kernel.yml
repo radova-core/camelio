@@ -52,8 +52,11 @@ jobs:
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${SRC_WORK}"
 
-          echo "#--[2.5] list of support processor"
+          echo "#--[2.5] list of compiler processor"
           gcc --target-help | grep -A 2 -m1 'Known valid' | sed -n '2p'
+
+          echo "#--[2.6] list of support processor"
+          lscpu | grep -E 'Model name|Flags'
 
       - name: 3. Build Package Manual
         run: |
