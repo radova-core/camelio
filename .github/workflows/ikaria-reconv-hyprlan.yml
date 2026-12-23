@@ -1,4 +1,4 @@
-name: Ikaria Rebuild FileSystem
+name: Ikaria Rebuild Hyprland
 
 on:
   push:
