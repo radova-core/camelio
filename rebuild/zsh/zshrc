@@ -1,17 +1,17 @@
-# Lokasi instalasi sistem Oh My Zsh
 export ZSH="/usr/share/oh-my-zsh"
 
-# Set tema Oh My Zsh ke strug
 ZSH_THEME="strug"
 
-# Simpan cache & compdump di home masing-masing user (agar tidak error read-only)
 export ZSH_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh"
 mkdir -p "$ZSH_CACHE_DIR"
 export ZSH_COMPDUMP="${ZSH_CACHE_DIR}/.zcompdump-${HOST}-${ZSH_VERSION}"
 
-# Matikan auto-update karena dikelola lewat paket pacman
 zstyle ':omz:update' mode disabled
 
 plugins=(git)
 
 source $ZSH/oh-my-zsh.sh
+
+if [[ $- == *i* ]] && command -v fastfetch >/dev/null 2>&1; then
+  fastfetch
+fi
