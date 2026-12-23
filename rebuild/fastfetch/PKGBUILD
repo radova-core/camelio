@@ -38,7 +38,7 @@ source=("${pkgname}-${pkgver}.tar.gz::${url}/archive/refs/tags/${pkgver}.tar.gz"
         'logo.txt')
 sha256sums=('56c00419319b5d5ea33c927da7977c08fcbf52e4a330d83cbd146d653482d71e'
             'b3f8d28a2f2491d9df9d3618727a8d7d077c53fdb9665b642e75538fe017be9c'
-            '27230c5ae43b221a62cf130200b32d19fc8763aec340fa8c1e39b96848aedd7a')
+            '22d811af13ebf9b9501efd38c51448dc59fb938e538e645e1ba9524f1b96bfad')
 
 validpgpkeys=('7581E1F575145315252F2351A256F49F490C30E1')
 
