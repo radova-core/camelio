@@ -1,5 +1,4 @@
-name: Ikaria Rebuild Fastfetch
-
+name: Ikaria Rebuild Greetd
 on:
   push:
     branches: [main]
