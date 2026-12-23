@@ -98,10 +98,15 @@ package() {
   echo "Installing ${pkgname}..."
 	meson install -C build --destdir "${pkgdir}"
 
-  install -Dm 644 "dev.noctalia.Noctalia.Annotator.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.Annotator.desktop"
+	rm -f "${pkgdir}/usr/share/applications/dev.noctalia.luciole-chooser.desktop"
+	rm -f "${pkgdir}/usr/share/applications/dev.noctalia.luciole.desktop"
+
+ 	install -Dm 644 "dev.noctalia.Noctalia.Annotator.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.Annotator.desktop"
 	install -Dm 644 "dev.noctalia.Noctalia.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.desktop"
-	install -Dm 644 "dev.noctalia.luciole-chooser.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole-chooser.desktop"
-	install -Dm 644 "dev.noctalia.luciole.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole.desktop"
+
+	install -Dm 644 "${srcdir}/dev.noctalia.luciole-chooser.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole-chooser.desktop"
+	install -Dm 644 "${srcdir}/dev.noctalia.luciole.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole.desktop"
+	
 	install -Dm 644 "${pkgname}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 	install -Dm 644 "${pkgname}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
 }
