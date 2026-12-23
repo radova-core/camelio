@@ -102,8 +102,8 @@ package() {
 	rm -f "${pkgdir}/usr/share/applications/dev.noctalia.luciole-chooser.desktop"
 	rm -f "${pkgdir}/usr/share/applications/dev.noctalia.luciole.desktop"
 
- 	install -Dm 644 "dev.noctalia.Noctalia.Annotator.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.Annotator.desktop"
-	install -Dm 644 "dev.noctalia.Noctalia.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.desktop"
+	install -Dm 644 "${srcdir}/dev.noctalia.Noctalia.Annotator.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.Annotator.desktop"
+	install -Dm 644 "${srcdir}/dev.noctalia.Noctalia.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.desktop"
 
 	install -Dm 644 "${srcdir}/dev.noctalia.luciole-chooser.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole-chooser.desktop"
 	install -Dm 644 "${srcdir}/dev.noctalia.luciole.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole.desktop"
