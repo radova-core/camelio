@@ -86,12 +86,20 @@ jobs:
             source_dir="$2"
             cd "${source_dir}"
 
-            cp -f "${builds_dir}/main.cfg" "${builds_dir}/customization.cfg"
+            cp -f "${builds_dir}/main.cfg" "${source_dir}/customization.cfg"
 
+            set +e
             PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/main.cfg" \
-              makepkg -so --noconfirm 2>&1 | tee /tmp/makepkg.log
+              makepkg -s --noconfirm 2>&1 | tee /tmp/makepkg.log
+            rc=${PIPESTATUS[0]}
+            set -e
 
-            "${builds_dir}/name.sh" "${builds_dir}" "linux-radova-ikaria"
+            if [[ "$rc" -ne 0 ]]; then
+              tail -n 50 /tmp/makepkg.log
+              exit "$rc"
+            fi
+
+            "${builds_dir}/name.sh" "${source_dir}" "linux-radova-ikaria"
           ' _ "${PKG_WORK}" "${SRC_WORK}"
           
 
@@ -111,7 +119,20 @@ jobs:
 
           printf '%s\n' "$GPG_KEYS" | gpg --batch --import
 
-          PKG_FILE=$(ls -t "${PKG_WORK}"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
+          shopt -s nullglob
+          pkgs=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            [[ "$f" == *.sig ]] && continue
+            pkgs+=( "$f" )
+          done
+
+          if (( ${#pkgs[@]} == 0 )); then
+            echo "::error::Tidak ada file paket *.pkg.tar.* di ${PKG_WORK}"
+            ls -la "${PKG_WORK}" "${SRC_WORK}" || true
+            exit 1
+          fi
+
+          PKG_FILE=$(ls -t "${pkgs[@]}" | head -n1)
           PKG_NAME=$(basename "$PKG_FILE")
           SIG_FILE="${PKG_FILE}.sig"
           rm -f "${SIG_FILE}"
