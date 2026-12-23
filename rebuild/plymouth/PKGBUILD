@@ -1,0 +1,160 @@
+# Maintainer:  Sultan Fajar Ramadhan <sultan@radova.org>
+
+pkgname=plymouth
+pkgver=26.134.222
+pkgrel=3
+pkgdesc='Graphical boot splash screen (Radova Linux branding)'
+arch=(x86_64)
+url='https://www.freedesktop.org/wiki/Software/Plymouth/'
+license=(GPL-2.0-or-later)
+depends=(
+  adwaita-fonts
+  bash
+  cairo
+  filesystem
+  fontconfig
+  freetype2
+  glib2
+  glibc
+  libdrm
+  libevdev
+  libpng
+  libx11
+  libxkbcommon
+  pango
+  systemd-libs
+  xkeyboard-config
+)
+makedepends=(
+  docbook-xsl
+  git
+  gtk3
+  meson
+)
+optdepends=('gtk3: x11 renderer')
+backup=(
+  etc/logrotate.d/bootlog
+  etc/plymouth/plymouthd.conf
+)
+install='plymouth.install'
+source=(
+  "git+https://gitlab.freedesktop.org/plymouth/$pkgname.git#tag=$pkgver"
+  plymouth-font-file.c
+  plymouth.initcpio_hook
+  plymouth.initcpio_install
+  plymouth-shutdown.initcpio_install
+  50-plymouth.conf
+  watermark.png
+)
+b2sums=('5130dbb16d4634915b7f68542b6c29d664bd8c26f4508adf536833e93f2c78aee287208e88dc3bcf8298979c6f9811657ab5a30c1563b1e5307b7e886b6bffa2'
+        'b5033c46af2492d18a8308292542c4e551148ef00e98a79eb36d694922417d51173b15ada869185a6c76c4adfa85691d5ed0540e8a9fb6426a40d802027f8ef8'
+        'afb2449b542aa3e971eab6b953c907347fdf4e499b4140a5e6736a7c99557c0d8d2fed28dbee56d84c8c619335c59bd382457d85e51145884ad0616e9095f232'
+        '2e3734330e200fa45e87c37084572ed22ccf1d8fc1e921e1b5b336bbaa508a9b7fc1f4ee7daed01feeacbadf3778312fd9f636092e610c4ed84a337f29168be6'
+        '15b3dd628ac05659f0ea7128b873a00263aa45ef8964a2bd985c3c9bcd8df86dfcd204fd572a68cfae0d2087b4ae46224a2799e23dee1cb25fc59dbebfae22ee'
+        '5ab47942d222c311b495d056f24bdd9d08438162fef1ca6e51982fc00018acbf0c31e4c61164b40950fe2511e17ba2a4635894d145d83a9b349e5a8a83f8c026'
+        'c3ff4475f7729bf81f7804eb8ec356ebc0f6b2c2fa9f20585d5e2d6e94ad42735aa666989f245f2989b36491b03274a43aa522b9686bbfa398bb69c396e1b266')
+validpgpkeys=(
+  '761B55DEA6846BAB1894F5716EC88A1555260147' # Sultan Fajar Ramadhan <sultan@radova.org>
+)
+
+_step() {
+  local desc="$1" status
+  shift
+  msg "Starting: $desc..."
+  if "$@"; then
+    msg2 "SUCCESS: $desc completed."
+  else
+    status=$?
+    error "FAILED: $desc encountered an error (exit code $status)."
+    return "$status"
+  fi
+}
+
+prepare() {
+  msg "Starting Plymouth source preparation..."
+  cd "$pkgname" || { error "FAILED: Unable to enter $pkgname directory."; return 1; }
+
+  # Fix default XKB keymap fallback overriding KEYMAP
+  # https://freedesktop.org
+  _step "Applying XKB keymap fallback cherry-pick patch" \
+    git cherry-pick -n cea90be39d263e388003a07d125b469c0803d55c || return $?
+
+  # Use mkinitcpio to update initrd
+  _step "Configuring plymouth-update-initrd to use mkinitcpio" \
+    sed -i 's/^dracut -f$/mkinitcpio -P/' scripts/plymouth-update-initrd || return $?
+
+  # Ensure default theme is spinner
+  _step "Setting default theme to spinner in plymouthd.defaults" \
+    sed -i 's/^Theme=.*/Theme=spinner/' src/plymouthd.defaults || return $?
+
+  # Switch from Cantarell to Adwaita Sans; set monospace font to Adwaita Mono
+  _step "Updating theme and keymap fonts to Adwaita Sans and Adwaita Mono" \
+    sed -i 's/Cantarell/Adwaita Sans/
+            /TitleFont=Adwaita/a MonospaceFont=Adwaita Mono 12' \
+    scripts/keymap-render.py themes/*/*.plymouth.desktop || return $?
+
+  msg2 "SUCCESS: Plymouth source preparation completed."
+}
+
+build() {
+  msg "Starting Plymouth build process..."
+  _step "Configuring Meson build" \
+    arch-meson "$pkgname" build \
+    -D logo=/usr/share/plymouth/themes/spinner/watermark.png || return $?
+
+  _step "Compiling Plymouth with Meson" \
+    meson compile -C build || return $?
+
+  # Compile font helper script
+  _step "Compiling plymouth-font-file helper" \
+    gcc -o plymouth-font-file plymouth-font-file.c $CFLAGS $LDFLAGS $(pkg-config --cflags --libs pangoft2) || return $?
+
+  msg2 "SUCCESS: Plymouth build completed."
+}
+
+package() {
+  msg "Starting Plymouth packaging process..."
+  _step "Installing Meson build artifacts to pkgdir" \
+    meson install -C build --destdir "$pkgdir" || return $?
+
+  _step "Removing temporary /run directory from pkgdir" \
+    rm -r "$pkgdir/run" || return $?
+
+  # Install font helper script
+  _step "Installing plymouth-font-file helper" \
+    install -Dm755 plymouth-font-file "$pkgdir/usr/lib/plymouth/plymouth-font-file" || return $?
+
+  # Install mkinitcpio hook
+  _step "Installing mkinitcpio runtime hook" \
+    install -Dm644 plymouth.initcpio_hook "$pkgdir/usr/lib/initcpio/hooks/$pkgname" || return $?
+
+  _step "Installing mkinitcpio install hook" \
+    install -Dm644 plymouth.initcpio_install "$pkgdir/usr/lib/initcpio/install/$pkgname" || return $?
+
+  # Install mkinitcpio shutdown hook and systemd drop-in snippet
+  _step "Installing mkinitcpio shutdown hook" \
+    install -Dm644 plymouth-shutdown.initcpio_install "$pkgdir/usr/lib/initcpio/install/$pkgname-shutdown" || return $?
+
+  _step "Installing systemd tmpfiles configuration (50-plymouth.conf)" \
+    install -Dm644 50-plymouth.conf "$pkgdir/usr/lib/tmpfiles.d/50-plymouth.conf" || return $?
+
+  # Install Radova logo as watermark for spinner theme
+  _step "Installing Radova watermark logo for spinner theme" \
+    install -Dm644 "$srcdir/watermark.png" "$pkgdir/usr/share/$pkgname/themes/spinner/watermark.png" || return $?
+
+  # Ensure /etc/plymouth/plymouthd.conf also uses spinner theme
+  msg "Starting: Writing /etc/plymouth/plymouthd.conf with spinner theme..."
+  if install -Dm644 /dev/stdin "$pkgdir/etc/plymouth/plymouthd.conf" <<END
+[Daemon]
+Theme=spinner
+ShowDelay=0
+END
+  then
+    msg2 "SUCCESS: Writing /etc/plymouth/plymouthd.conf with spinner theme completed."
+  else
+    error "FAILED: Could not write /etc/plymouth/plymouthd.conf."
+    return 1
+  fi
+
+  msg2 "SUCCESS: Plymouth packaging completed."
+}
