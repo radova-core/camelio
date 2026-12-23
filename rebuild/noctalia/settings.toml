@@ -9,4 +9,4 @@ tint_intensity = 0.0
 
 [wallpaper]
 enabled = true
-directory = "/usr/share/wallpapers/"
+directory = "/usr/share/noctalia/wallpapers/"

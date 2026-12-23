@@ -72,7 +72,7 @@ end = [
 ]
 
 [widget.launcher]
-custom_image = "/usr/share/icons/brand/louncher.png"
+custom_image = "/usr/share/icons/hicolor/32x32/apps/noctalia.png"
 custom_image_colorize = true
 
 [widget.session]
