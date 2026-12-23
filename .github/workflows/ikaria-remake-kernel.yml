@@ -84,6 +84,11 @@ jobs:
             builds_dir="$1"
             source_dir="$2"
             cd "${source_dir}"
+            # remove orphan localversion* file
+            rm -f localversion*
+            # remove -dirty strip
+            sed -i "s/-dirty//g" scripts/setlocalversion 2>/dev/null || true
+            # start kernel compiling
             PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/"main.cfg makepkg -s --noconfirm < /dev/null
           ' _  ${PKG_WORK} "${SRC_WORK}"
           

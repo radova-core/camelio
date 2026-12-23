@@ -1,6 +1,6 @@
 # Maintainer: AL Muhdil Karim <null@yuros.org>
 
-pkgname=(hyprland hyprpm)
+pkgname=(hyprland)
 pkgver=0.57.2
 pkgrel=5
 options=(!debug strip)
