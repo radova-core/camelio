@@ -56,9 +56,12 @@ jobs:
         run: |
           set -euo pipefail
 
+          echo "#--[3.1] testing working directory"
           export packer_work="${PKG_WORK}"
-          ls -la "{$packer_work}"
+          test -d "${packer_work}"
+          ls -la "${packer_work}"
 
+          echo "#--[3.2] compiling linux package"
           su - builder -s /bin/bash - <<EOF
             set -euo pipefail
             cd "${packer_work}"
