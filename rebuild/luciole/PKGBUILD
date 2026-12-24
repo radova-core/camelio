@@ -63,15 +63,11 @@ optdepends=(
 	"xdg-desktop-portal: use Luciole as the Open and Save file picker"
 )
 source=(
-  "git+${url}.git#tag=v${pkgver}?signed"
-  'dev.noctalia.Noctalia.Annotator.desktop'
-	'dev.noctalia.Noctalia.desktop'
+  	"git+${url}.git#tag=v${pkgver}?signed"
 	'dev.noctalia.luciole-chooser.desktop'
 	'dev.noctalia.luciole.desktop'
 )
 sha256sums=('6a6cf1c8ceea37a764158498e54ab110d9174304770afe605d3e6653d0757ae5'
-            'bcfbcfb71fc760ef40b0eb26956280cd42d81df9b86f87521581fb3c1cab5260'
-            'c85a1fb7505e4b9df698db21233f6c9df60b83e21b7aa0d05f76e45d990e0188'
             '5e2242b7c9feaaa353ad0744b5f5d741aa30be4579a5420218bd723488b381dd'
             '85faaafab718465cab7533e96a8981e8009b1925ace110e305bf77e1d3ff5f0e')
 validpgpkeys=(5ED4FA03AA76CA17D2D50CEC19AE90196D0BA986  # Ly-sec (gh) <itslysec@gmail.com>, retrieved from https://github.com/ly-sec.gpg
@@ -101,9 +97,6 @@ package() {
 
 	rm -f "${pkgdir}/usr/share/applications/dev.noctalia.luciole-chooser.desktop"
 	rm -f "${pkgdir}/usr/share/applications/dev.noctalia.luciole.desktop"
-
-	install -Dm 644 "${srcdir}/dev.noctalia.Noctalia.Annotator.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.Annotator.desktop"
-	install -Dm 644 "${srcdir}/dev.noctalia.Noctalia.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.Noctalia.desktop"
 
 	install -Dm 644 "${srcdir}/dev.noctalia.luciole-chooser.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole-chooser.desktop"
 	install -Dm 644 "${srcdir}/dev.noctalia.luciole.desktop" "${pkgdir}/usr/share/applications/dev.noctalia.luciole.desktop"
