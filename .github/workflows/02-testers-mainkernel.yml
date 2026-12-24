@@ -26,8 +26,6 @@ jobs:
       GPG_HOME: /home/builder/gpgkey-dir
       
     steps:
-      - name: 1. Checkout source repo
-        uses: actions/checkout@v4
 
       - name: 2. Preparing Builder System
         run: |
