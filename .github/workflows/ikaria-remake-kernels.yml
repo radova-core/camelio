@@ -54,13 +54,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          : "${PKG_WORK:?PKG_WORK is required}"
-          : "${PKG_REPO:?PKG_REPO is required}"
-
           su - builder -c '
             set -euo pipefail
 
-            echo "#--[3.1] declara working repository"
+            echo "#--[3.1] declare working repository"
             packer_work="$1"
             packer_repo="$2"
 
