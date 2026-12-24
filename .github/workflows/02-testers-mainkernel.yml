@@ -1,0 +1,240 @@
+name: 02 - Official Kernel Development
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'rebuild/kernels/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:base-devel
+      options: --user root
+    env:
+      GIT_USER: ${{ github.repository_owner || 'radova-core' }}
+      GIT_REPO: casteral
+      GIT_BRAN: main
+      REL_TAGS: ikaria
+      PKG_REPO: rebuild/kernels
+      PKG_WORK: /home/builder/builds-dir
+      GPG_HOME: /home/builder/gpgkey-dir
+      
+    steps:
+      - name: 1. Checkout source repo
+        uses: actions/checkout@v4
+
+      - name: 2. Preparing Builder System
+        run: |
+          set -euo pipefail
+
+          echo "#--[2.1] reclaim space"
+          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
+
+          echo "#--[2.2] install dev packages" 
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm git github-cli bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
+
+          echo "#--[2.3] prepare directory"
+          rm -rf "${PKG_WORK}" 
+          mkdir -p "${PKG_WORK}" 
+
+          echo "#--[2.4] create builder user"
+          id builder >/dev/null 2>&1 || useradd -m -G wheel builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${PKG_REPO}"
+
+      - name: 3. Build Package Manual
+        run: |
+
+          # export path variable, without this variable build process may fail
+          export packer_repo="${GITHUB_WORKSPACE}/${PKG_REPO}"
+          export packer_work="${PKG_WORK}"
+
+          su - builder -s /bin/bash - <<EOF
+            set -euo pipefail
+
+            echo "#--[3.1] declare working repository"
+
+            ls "${packer_repo}"
+            ls "${packer_work}"
+
+            echo "#--[3.2] testing configuration file"
+            test -f "${packer_repo}/main.cfg"
+            test -f "${packer_repo}/secs.cfg"
+
+            echo "#--[3.3] cloning resource upstream"
+            git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
+
+            echo "#--[3.4] prepare kernel cofiguration"
+            cp "${packer_repo}/main.cfg" "${packer_work}/customization.cfg"
+            #cp "${packer_repo}/secs.cfg" "${packer_work}/secs.myfrag"
+
+
+            echo "#--[3.5] apply local patch file"
+
+            cd "${packer_work}"
+            
+            # remove tkg watermark a linux-tkg-config/prepare | testing version
+            #if [[ -f "linux-tkg-config/prepare" ]]; then
+            #  sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
+            #  sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
+            #  sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
+            #  sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
+            #  sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
+            #fi
+
+            # ensure all of tkg- tag is removed at localversion | testing version
+            #grep -nE '(_tkg_watermark|localversion|pkgbase|tkg)' PKGBUILD linux-tkg-config/prepare 2>/dev/null || true
+
+            # check localversion file while created at execute prepare()/makepkg | testing version
+            #ls -la localversion* 2>/dev/null || true
+            #head -n 20 localversion* 2>/dev/null || true
+
+            # prevent setlocalversion insert -dirty at prepare()/build() runtime | testing version
+            #if [[ -f "linux-tkg-config/prepare" ]]; then
+            #  sed -i 's/scripts\/setlocalversion --save-scmversion/scripts\/setlocalversion --save-scmversion; sed -i "s\/-dirty\/\/g" scripts\/setlocalversion/g' linux-tkg-config/prepare || true
+            #fi
+
+            echo "#--[3.6] compile linux radova ikaria kernel"
+
+            # clean -dirty tag at source tree, only when tag exist | testing version
+            #find "${packer_work}/src" -path '*/scripts/setlocalversion' -exec sed -i 's/echo "-dirty"//g; s/-dirty//g' {} + 2>/dev/null || true
+
+            # runing compiling porcess for kernel build
+            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
+              yes '' | makepkg -s --noconfirm 
+
+            # verify secs.myfrag Kconfig | testing version
+            grep -E '^(# )?CONFIG_(DEFAULT_HOSTNAME|CRAMFS|VXFS_FS|JFFS2_FS|HFS_FS|HFSPLUS_FS|UDF_FS|IP_DCCP|IP_SCTP|RDS|TIPC|FIREWIRE|THUNDERBOLT)[ =]' \
+              "${packer_work}/src"/linux-*/.config 2>/dev/null || true
+          EOF
+
+      - name: 4. Sign Package with GPG
+        env:
+          GPG_KEYS: ${{ secrets.PGPG_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          export GNUPGHOME="${GPG_HOME}"
+          rm -rf "${GNUPGHOME}"
+          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+          printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
+          gpgconf --kill gpg-agent || true
+
+          printf '%s\n' "$GPG_KEYS" | gpg --batch --import
+
+          shopt -s nullglob
+          pkgs=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            [[ "$f" == *.sig ]] && continue
+            pkgs+=( "$f" )
+          done
+
+          if (( ${#pkgs[@]} == 0 )); then
+            echo "::error::Tidak ada file paket *.pkg.tar.* di ${PKG_WORK}"
+            ls -la "${PKG_WORK}" || true
+            exit 1
+          fi
+
+          for pkg_file in "${pkgs[@]}"; do
+            sig_file="${pkg_file}.sig"
+            rm -f "${sig_file}"
+            echo "Signing: $(basename "$pkg_file")"
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "$GPG_PASS" \
+              --default-key "$GPG_UNIQ" \
+              --detach-sign --no-armor -o "$sig_file" "$pkg_file"
+          done
+
+      - name: 5. Upload Into Repo Release
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+        run: |
+          set -euo pipefail
+
+          gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
+            gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
+              --title "IKARIA" \
+              --notes "Ikaria Chapter Packages Repository"
+
+          shopt -s nullglob
+          assets=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            assets+=( "$f" )
+          done
+
+          if (( ${#assets[@]} == 0 )); then
+            echo "::error::Tidak ada artefak paket atau signature untuk di-upload di ${PKG_WORK}"
+            exit 1
+          fi
+
+          gh release upload "$REL_TAGS" "${assets[@]}" \
+            --repo "$GIT_USER/$GIT_REPO" \
+            --clobber
+
+      - name: 6. Update Package Database
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          export GNUPGHOME="${GPG_HOME}"
+
+          PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
+          DTBS_DIR="${RUNNER_TEMP}/db-work"
+          NAME_DBS="${REL_TAGS}.db.tar.zst"
+
+          if [ -e "$PAGE_DIR" ]; then
+            chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
+            rm -rf "$PAGE_DIR"
+          fi
+
+          rm -rf "$DTBS_DIR"
+          mkdir -p "$DTBS_DIR"
+
+          git clone --branch "$GIT_BRAN" --depth 1 \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
+            "$PAGE_DIR"
+
+          mkdir -p "$PAGE_DIR/ikaria"
+          cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
+
+          shopt -s nullglob
+          pkg_names=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            [[ "$f" == *.sig ]] && continue
+            cp "$f" "${f}.sig" "$DTBS_DIR/"
+            pkg_names+=( "$(basename "$f")" )
+          done
+
+          pushd "$DTBS_DIR" >/dev/null
+          echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$NAME_DBS" "${pkg_names[@]}"
+          for name in "${pkg_names[@]}"; do
+            rm -f "$name" "${name}.sig"
+          done
+          popd >/dev/null
+
+          rm -f "$PAGE_DIR/ikaria"/ikaria.*
+          cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
+
+          git -C "$PAGE_DIR" config user.name "almuhdilkarim"
+          git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
+          git -C "$PAGE_DIR" add "${REL_TAGS}/"
+
+          if git -C "$PAGE_DIR" diff --cached --quiet; then
+            echo "Nothing change at ${REL_TAGS} database"
+          else
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${pkg_names[*]}"
+            git -C "$PAGE_DIR" push origin "$GIT_BRAN"
+          fi
