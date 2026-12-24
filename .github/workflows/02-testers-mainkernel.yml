@@ -95,9 +95,9 @@ jobs:
           cd "${packer_work}"
 
           if [[ -f "linux-tkg-config/prepare" ]]; then
-            sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
-            sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
             sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
+            sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
+            sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
             sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
             sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
           fi
