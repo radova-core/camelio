@@ -53,7 +53,6 @@ jobs:
         run: |
 
           # export path variable, without this variable build process may fail
-          export packer_repo="${GITHUB_WORKSPACE}/${PKG_REPO}"
           export packer_work="${PKG_WORK}"
 
           su - builder -s /bin/bash - <<EOF
@@ -63,33 +62,33 @@ jobs:
             git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
 
             cat << 'EOF' > ${packer_work}/radova.cfg
-            _distro=\"Arch\"
-            _custom_pkgbase=\"linux-radova\"
-            _cpusched=\"bore\"
-            _processor_opt=\"generic\"
-            _timer_freq=\"500\"
-            _default_cpu_gov=\"schedutil\"
-            _glitched_base=\"false\"
-            _modprobeddb=\"false\"
-            _menucfg=\"false\"
-            _user_patches=\"false\"
-            _NUKR=\"true\"
+              _distro=\"Arch\"
+              _custom_pkgbase=\"linux-radova\"
+              _cpusched=\"bore\"
+              _processor_opt=\"generic\"
+              _timer_freq=\"500\"
+              _default_cpu_gov=\"schedutil\"
+              _glitched_base=\"false\"
+              _modprobeddb=\"false\"
+              _menucfg=\"false\"
+              _user_patches=\"false\"
+              _NUKR=\"true\"
             EOF
 
             # Apply CIS Benchmark kernel configuration fragment to disable legacy filesystems and attack surfaces
             cat << 'EOF' > ${packer_work}/cis.myfrag
-            CONFIG_CRAMFS=n
-            CONFIG_VXFS_FS=n
-            CONFIG_JFFS2_FS=n
-            CONFIG_HFS_FS=n
-            CONFIG_HFSPLUS_FS=n
-            CONFIG_UDF_FS=n
-            CONFIG_IP_DCCP=n
-            CONFIG_IP_SCTP=n
-            CONFIG_RDS=n
-            CONFIG_TIPC=n
-            CONFIG_FIREWIRE=n
-            CONFIG_THUNDERBOLT=n
+              CONFIG_CRAMFS=n
+              CONFIG_VXFS_FS=n
+              CONFIG_JFFS2_FS=n
+              CONFIG_HFS_FS=n
+              CONFIG_HFSPLUS_FS=n
+              CONFIG_UDF_FS=n
+              CONFIG_IP_DCCP=n
+              CONFIG_IP_SCTP=n
+              CONFIG_RDS=n
+              CONFIG_TIPC=n
+              CONFIG_FIREWIRE=n
+              CONFIG_THUNDERBOLT=n
             EOF
             
             cd "${packer_work}"
