@@ -53,15 +53,13 @@ jobs:
       - name: 3. Build Package Manual
         run: |
 
-          repo_dir="${GITHUB_WORKSPACE}/${PKG_REPO}"
-          work_dir="${PKG_WORK}"
+          export packer_repo="${GITHUB_WORKSPACE}/${PKG_REPO}"
+          export packer_work="${PKG_WORK}"
 
           su - builder -s /bin/bash - <<EOF
             set -euo pipefail
 
             echo "#--[3.1] declare working repository"
-            packer_work="${work_dir}"
-            packer_repo="${repo_dir}"
 
             ls "${packer_repo}"
             ls "${packer_work}"
