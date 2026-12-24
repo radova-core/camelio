@@ -21,7 +21,7 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ikaria
-      PKG_REPO: rebuild/hyprland
+      PKG_NAME: hyprland
       PKG_WORK: /home/builder/worker
       GPG_HOME: /home/builder/gpgkey
 
@@ -46,7 +46,7 @@ jobs:
 
           echo "#--[2.4] prepare directory"
           rm -rf "${PKG_WORK}" 
-          mv -f  "${GITHUB_WORKSPACE}/${PKG_REPO}" "${PKG_WORK}" 
+          mv -f  "${GITHUB_WORKSPACE}/rebuild/${PKG_NAME}" "${PKG_WORK}" 
           ls -la "${PKG_WORK}"
 
           echo "#--[2.5] grant user access"
