@@ -1,7 +1,7 @@
 # Maintainer: Sultan Fajar Ramadhan <sultan@radova.org>
 
 pkgbase=zsh
-pkgname=zsh
+pkgname=('zsh' 'zsh-doc')
 pkgver=5.9.3
 pkgrel=1
 arch=('x86_64')
@@ -83,7 +83,7 @@ check() {
   HOME="${srcdir}" make check
 }
 
-package() {
+package_zsh() {
   echo "Installing ${pkgbase}..."
   pkgdesc='A very advanced and programmable command interpreter (shell) for UNIX'
   depends=('pcre2' 'libcap' 'gdbm')
@@ -110,4 +110,14 @@ package() {
   install -d -m0755 "${pkgdir}/usr/share/oh-my-zsh"
   cp -a "${srcdir}/ohmyzsh/." "${pkgdir}/usr/share/oh-my-zsh/"
   rm -rf "${pkgdir}/usr/share/oh-my-zsh/.git"
+}
+
+package_zsh-doc() {
+  pkgdesc='Info, HTML and PDF format of the ZSH documentation'
+
+  cd ${pkgbase}
+
+  make DESTDIR="${pkgdir}/" install.info install.html
+  install -D -m0644 Doc/zsh.pdf "${pkgdir}/usr/share/doc/zsh/zsh.pdf"
+  install -D -m0644 LICENCE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
 }
