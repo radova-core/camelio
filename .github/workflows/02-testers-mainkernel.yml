@@ -49,66 +49,64 @@ jobs:
 
       - name: 3. Build Package Manual
         run: |
+          cat <<'INNER_EOF' > /tmp/build-kernel.sh
           set -euo pipefail
 
-  
-          su - builder -s /bin/bash -c '
-            set -euo pipefail
+          packer_work="${PKG_WORK:-/home/builder/kernel}"
 
-            packer_work="/home/builder/kernel"
+          echo "#--[3.3] cloning resource upstream"
+          rm -rf "${packer_work}"
+          git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
 
-            echo "#--[3.3] cloning resource upstream"
-            git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
+          cat <<'CFG_EOF' > "${packer_work}/radova.cfg"
+          _distro="Arch"
+          _custom_pkgbase="linux-radova-testing"
+          _cpusched="bore"
+          _processor_opt="generic"
+          _timer_freq="500"
+          _default_cpu_gov="schedutil"
+          _glitched_base="false"
+          _modprobeddb="false"
+          _menucfg="false"
+          _user_patches="false"
+          _NUKR="true"
+          CFG_EOF
 
-            cat << 'EOF' > ${packer_work}/radova.cfg
-              _distro=\"Arch\"
-              _custom_pkgbase=\"linux-radova-testing\"
-              _cpusched=\"bore\"
-              _processor_opt=\"generic\"
-              _timer_freq=\"500\"
-              _default_cpu_gov=\"schedutil\"
-              _glitched_base=\"false\"
-              _modprobeddb=\"false\"
-              _menucfg=\"false\"
-              _user_patches=\"false\"
-              _NUKR=\"true\"
-            EOF
+          cat <<'FRAG_EOF' > "${packer_work}/cis.myfrag"
+          CONFIG_CRAMFS=n
+          CONFIG_VXFS_FS=n
+          CONFIG_JFFS2_FS=n
+          CONFIG_HFS_FS=n
+          CONFIG_HFSPLUS_FS=n
+          CONFIG_UDF_FS=n
+          CONFIG_IP_DCCP=n
+          CONFIG_IP_SCTP=n
+          CONFIG_RDS=n
+          CONFIG_TIPC=n
+          CONFIG_FIREWIRE=n
+          CONFIG_THUNDERBOLT=n
+          FRAG_EOF
 
-            # Apply CIS Benchmark kernel configuration fragment to disable legacy filesystems and attack surfaces
-            cat << 'EOF' > ${packer_work}/cis.myfrag
-              CONFIG_CRAMFS=n
-              CONFIG_VXFS_FS=n
-              CONFIG_JFFS2_FS=n
-              CONFIG_HFS_FS=n
-              CONFIG_HFSPLUS_FS=n
-              CONFIG_UDF_FS=n
-              CONFIG_IP_DCCP=n
-              CONFIG_IP_SCTP=n
-              CONFIG_RDS=n
-              CONFIG_TIPC=n
-              CONFIG_FIREWIRE=n
-              CONFIG_THUNDERBOLT=n
-            EOF
-            
-            cd "${packer_work}"
-            
-            # remove tkg watermark a linux-tkg-config/prepare | testing version
-            if [[ -f "linux-tkg-config/prepare" ]]; then
-              sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
-              sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
-              sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
-              sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
-              sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
-            fi
+          cd "${packer_work}"
 
-            # prevent setlocalversion insert -dirty at prepare()/build() runtime | testing version
-            if [[ -f "linux-tkg-config/prepare" ]]; then
-              sed -i 's/scripts\/setlocalversion --save-scmversion/scripts\/setlocalversion --save-scmversion; sed -i "s\/-dirty\/\/g" scripts\/setlocalversion/g' linux-tkg-config/prepare || true
-            fi
+          if [[ -f "linux-tkg-config/prepare" ]]; then
+            sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
+            sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
+            sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
+            sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
+            sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
+          fi
 
-            # Execute unattended package build using default interactive prompts
-            yes '' | _EXT_CONFIG_PATH="${packer_work}/radova.cfg" makepkg -s --noconfirm
-          '
+          if [[ -f "linux-tkg-config/prepare" ]]; then
+            sed -i 's|scripts/setlocalversion --save-scmversion|scripts/setlocalversion --save-scmversion; sed -i "s/-dirty//g" scripts/setlocalversion|g' linux-tkg-config/prepare || true
+          fi
+
+          yes "" | _EXT_CONFIG_PATH="${packer_work}/radova.cfg" makepkg -s --noconfirm
+          INNER_EOF
+
+          chown builder:builder /tmp/build-kernel.sh
+          chmod +x /tmp/build-kernel.sh
+          su - builder -s /bin/bash -c "PKG_WORK='${PKG_WORK}' /tmp/build-kernel.sh"
           
 
       - name: 4. Sign Package with GPG
