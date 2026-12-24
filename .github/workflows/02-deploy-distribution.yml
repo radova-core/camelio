@@ -1,4 +1,4 @@
-name: Update Ikaira OS Release
+name: 02 - Official Installer Deployment
 
 on:
   workflow_dispatch:

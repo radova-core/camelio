@@ -1,4 +1,4 @@
-name: Ikaria Update Databased
+name: 01 - Upstream Database Updating
 
 on:
   schedule:
