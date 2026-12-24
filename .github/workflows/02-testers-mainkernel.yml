@@ -1,4 +1,4 @@
-name: 02 - Official Kernel Development
+name: 02 - Develops Kernel Deployment 
 
 on:
   push:
