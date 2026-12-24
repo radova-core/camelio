@@ -92,7 +92,11 @@ jobs:
             fi
 
             # Ensure all of tkg- tag is removed at localversion | tested version
-            grep -n 'tkg-' linux-tkg-config/prepare || true
+            grep -nE '(_tkg_watermark|localversion|pkgbase|tkg)' PKGBUILD linux-tkg-config/prepare 2>/dev/null || true
+
+            # Cek file localversion yang terbentuk saat prepare()/makepkg berjalan
+            ls -la localversion* 2>/dev/null || true
+            head -n 20 localversion* 2>/dev/null || true
 
             echo "#--[3.6] compile linux radova ikaria kernel"
 
