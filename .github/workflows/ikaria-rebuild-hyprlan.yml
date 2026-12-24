@@ -21,7 +21,7 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ikaria
-      PKG_REPO: rebuild/kernels
+      PKG_REPO: rebuild/hyprland
       PKG_WORK: /home/builder/builds-dir
       GPG_HOME: /home/builder/gpgkey-dir
 
@@ -46,6 +46,7 @@ jobs:
 
           echo "#--[2.4] prepare directory"
           rm -rf "${PKG_WORK}" 
+          ls -la "${GITHUB_WORKSPACE}/${PKG_REPO}"
           cp -fr "${GITHUB_WORKSPACE}/${PKG_REPO}" "${PKG_WORK}" 
           ls -la "${PKG_WORK}"
 
