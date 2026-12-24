@@ -51,7 +51,8 @@ jobs:
 
       - name: 3. Build Package Manual
         run: |
-
+          set -euo pipefail
+          
           # export path variable, without this variable build process may fail
           export packer_work="${PKG_WORK}"
 
