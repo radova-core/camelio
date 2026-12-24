@@ -21,11 +21,9 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: ikaria
-      PKG_DIRS: rebuild/hyprland
-      DBS_NAME: ikaria.db.tar.zst
-      PKG_WORK: /tmp/builds-dir
-      SRC_WORK: /tmp/source-dir
-      GPG_HOME: /tmp/gpgkey-dir
+      PKG_REPO: rebuild/kernels
+      PKG_WORK: /home/builder/builds-dir
+      GPG_HOME: /home/builder/gpgkey-dir
 
     steps:
       - name: 1. Checkout source repo
@@ -61,11 +59,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          su - builder -c '
+          export packer_repo="${GITHUB_WORKSPACE}/${PKG_REPO}"
+
+          su - builder -s /bin/bash - <<EOF
             set -euo pipefail
-            cd "$1"
+            cd "${packer_repo}"
             makepkg -sf --noconfirm
-          ' _ "$PKG_WORK"
+          EOF
 
       - name: 4. Sign Package with GPG
         env:
@@ -98,7 +98,7 @@ jobs:
             echo "SIG_FILE=$SIG_FILE"
           } >> "$GITHUB_ENV"
 
-      - name: 5. Upload Into Repo Release
+      - name: 5. Upload To Package Release
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
@@ -109,11 +109,22 @@ jobs:
               --title "IKARIA" \
               --notes "Ikaria Chapter Packages Repository"
 
-          gh release upload "$REL_TAGS" "$PKG_FILE" "$SIG_FILE" \
+          shopt -s nullglob
+          assets=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            assets+=( "$f" )
+          done
+
+          if (( ${#assets[@]} == 0 )); then
+            echo "::error::Tidak ada artefak paket atau signature untuk di-upload di ${PKG_WORK}"
+            exit 1
+          fi
+
+          gh release upload "$REL_TAGS" "${assets[@]}" \
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
-      - name: 6. Update ikaria database
+      - name: 6. Update Repository Database
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
@@ -125,6 +136,7 @@ jobs:
 
           PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
           DTBS_DIR="${RUNNER_TEMP}/db-work"
+          NAME_DBS="${REL_TAGS}.db.tar.zst"
 
           if [ -e "$PAGE_DIR" ]; then
             chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
@@ -140,12 +152,21 @@ jobs:
 
           mkdir -p "$PAGE_DIR/ikaria"
           cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
-          cp "$PKG_FILE" "$SIG_FILE" "$DTBS_DIR/"
+
+          shopt -s nullglob
+          pkg_names=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            [[ "$f" == *.sig ]] && continue
+            cp "$f" "${f}.sig" "$DTBS_DIR/"
+            pkg_names+=( "$(basename "$f")" )
+          done
 
           pushd "$DTBS_DIR" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
-          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_NAME"
-          rm -f "$PKG_NAME" "${PKG_NAME}.sig"
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$NAME_DBS" "${pkg_names[@]}"
+          for name in "${pkg_names[@]}"; do
+            rm -f "$name" "${name}.sig"
+          done
           popd >/dev/null
 
           rm -f "$PAGE_DIR/ikaria"/ikaria.*
@@ -153,11 +174,11 @@ jobs:
 
           git -C "$PAGE_DIR" config user.name "almuhdilkarim"
           git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
-          git -C "$PAGE_DIR" add ikaria/
-      
+          git -C "$PAGE_DIR" add "${REL_TAGS}/"
+
           if git -C "$PAGE_DIR" diff --cached --quiet; then
-            echo "Nothing change at ikaria database"
+            echo "Nothing change at ${REL_TAGS} database"
           else
-            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${PKG_NAME}"
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${pkg_names[*]}"
             git -C "$PAGE_DIR" push origin "$GIT_BRAN"
           fi

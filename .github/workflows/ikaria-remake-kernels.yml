@@ -20,11 +20,10 @@ jobs:
       GIT_USER: ${{ github.repository_owner || 'radova-core' }}
       GIT_REPO: casteral
       GIT_BRAN: main
-      REL_TAGS: 'ikaria'
+      REL_TAGS: ikaria
       PKG_REPO: rebuild/kernels
-      PKG_WORK: /tmp/builds-dir
-      GPG_HOME: /tmp/gpgkey-dir
-      DBS_NAME: ikaria.db.tar.zst
+      PKG_WORK: /home/builder/builds-dir
+      GPG_HOME: /home/builder/gpgkey-dir
       
     steps:
       - name: 1. Checkout source repo
@@ -53,8 +52,7 @@ jobs:
       - name: 3. Build Package Manual
         run: |
 
-          # export variable
-          # tanpa variable ini installation tidak bisa dijalankan
+          # export path variable, without this variable build process may fail
           export packer_repo="${GITHUB_WORKSPACE}/${PKG_REPO}"
           export packer_work="${PKG_WORK}"
 
@@ -82,7 +80,7 @@ jobs:
 
             cd "${packer_work}"
             
-            # Remove tkg watermark a linux-tkg-config/prepare | tested version
+            # remove tkg watermark a linux-tkg-config/prepare | testing version
             if [[ -f "linux-tkg-config/prepare" ]]; then
               sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
               sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
@@ -91,25 +89,30 @@ jobs:
               sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
             fi
 
-            # Ensure all of tkg- tag is removed at localversion | tested version
+            # ensure all of tkg- tag is removed at localversion | testing version
             grep -nE '(_tkg_watermark|localversion|pkgbase|tkg)' PKGBUILD linux-tkg-config/prepare 2>/dev/null || true
 
-            # check localversion file while created at execute prepare()/makepkg | tested version
+            # check localversion file while created at execute prepare()/makepkg | testing version
             ls -la localversion* 2>/dev/null || true
             head -n 20 localversion* 2>/dev/null || true
 
-            # Cegah setlocalversion menyisipkan -dirty saat prepare()/build() kernel
+            # prevent setlocalversion insert -dirty at prepare()/build() runtime | testing version
             if [[ -f "linux-tkg-config/prepare" ]]; then
               sed -i 's/scripts\/setlocalversion --save-scmversion/scripts\/setlocalversion --save-scmversion; sed -i "s\/-dirty\/\/g" scripts\/setlocalversion/g' linux-tkg-config/prepare || true
             fi
 
             echo "#--[3.6] compile linux radova ikaria kernel"
 
-            # Bersihkan -dirty pada source tree yang sudah ada (jika rerun)
+            # clean -dirty tag at source tree, only when tag exist | testing version
             find "${packer_work}/src" -path '*/scripts/setlocalversion' -exec sed -i 's/echo "-dirty"//g; s/-dirty//g' {} + 2>/dev/null || true
 
+            # runing compiling porcess for kernel build
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
               yes '' | makepkg -s --noconfirm 2>&1 
+
+            # verify secs.myfrag Kconfig | testing version
+            grep -E '^(# )?CONFIG_(DEFAULT_HOSTNAME|CRAMFS|VXFS_FS|JFFS2_FS|HFS_FS|HFSPLUS_FS|UDF_FS|IP_DCCP|IP_SCTP|RDS|TIPC|FIREWIRE|THUNDERBOLT)[ =]' \
+              "${packer_work}/src"/linux-*/.config 2>/dev/null || true
             
           EOF
 
@@ -190,6 +193,7 @@ jobs:
 
           PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
           DTBS_DIR="${RUNNER_TEMP}/db-work"
+          NAME_DBS="${REL_TAGS}.db.tar.zst"
 
           if [ -e "$PAGE_DIR" ]; then
             chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
@@ -216,7 +220,7 @@ jobs:
 
           pushd "$DTBS_DIR" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
-          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "${pkg_names[@]}"
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$NAME_DBS" "${pkg_names[@]}"
           for name in "${pkg_names[@]}"; do
             rm -f "$name" "${name}.sig"
           done
@@ -227,10 +231,10 @@ jobs:
 
           git -C "$PAGE_DIR" config user.name "almuhdilkarim"
           git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
-          git -C "$PAGE_DIR" add ikaria/
+          git -C "$PAGE_DIR" add "${REL_TAGS}/"
 
           if git -C "$PAGE_DIR" diff --cached --quiet; then
-            echo "Nothing change at ikaria database"
+            echo "Nothing change at ${REL_TAGS} database"
           else
             git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${pkg_names[*]}"
             git -C "$PAGE_DIR" push origin "$GIT_BRAN"
