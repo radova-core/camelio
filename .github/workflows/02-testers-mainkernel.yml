@@ -94,18 +94,6 @@ jobs:
 
           cd "${packer_work}"
 
-          if [[ -f "linux-tkg-config/prepare" ]]; then
-            sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
-            sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
-            sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
-            sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
-            sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
-          fi
-
-          if [[ -f "linux-tkg-config/prepare" ]]; then
-            sed -i 's|scripts/setlocalversion --save-scmversion|scripts/setlocalversion --save-scmversion; sed -i "s/-dirty//g" scripts/setlocalversion|g' linux-tkg-config/prepare || true
-          fi
-
           _EXT_CONFIG_PATH="${packer_work}/radova.cfg" makepkg -s --noconfirm
           INNER_EOF
 
