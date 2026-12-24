@@ -57,9 +57,9 @@ jobs:
 
           su - builder -c '
             set -euo pipefail
-            
-            packer_dirs = "$1"
-            packer_work = "$2"
+
+            packer_dirs="$1"
+            packer_work="$2"
 
             test -f "${packer_dirs}/main.cfg"
             test -f "${packer_work}/secs.cfg"
