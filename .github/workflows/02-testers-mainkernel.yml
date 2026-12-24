@@ -59,60 +59,58 @@ jobs:
           su - builder -s /bin/bash - <<EOF
             set -euo pipefail
 
-            echo "#--[3.1] declare working repository"
-
-            ls "${packer_repo}"
-            ls "${packer_work}"
-
-            echo "#--[3.2] testing configuration file"
-            test -f "${packer_repo}/main.cfg"
-            test -f "${packer_repo}/secs.cfg"
-
             echo "#--[3.3] cloning resource upstream"
             git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
 
-            echo "#--[3.4] prepare kernel cofiguration"
-            cp "${packer_repo}/main.cfg" "${packer_work}/customization.cfg"
-            #cp "${packer_repo}/secs.cfg" "${packer_work}/secs.myfrag"
+            cat << 'EOF' > ${packer_work}/radova.cfg
+            _distro=\"Arch\"
+            _custom_pkgbase=\"linux-radova\"
+            _cpusched=\"bore\"
+            _processor_opt=\"generic\"
+            _timer_freq=\"500\"
+            _default_cpu_gov=\"schedutil\"
+            _glitched_base=\"false\"
+            _modprobeddb=\"false\"
+            _menucfg=\"false\"
+            _user_patches=\"false\"
+            _NUKR=\"true\"
+            EOF
 
-
-            echo "#--[3.5] apply local patch file"
-
+            # Apply CIS Benchmark kernel configuration fragment to disable legacy filesystems and attack surfaces
+            cat << 'EOF' > ${packer_work}/cis.myfrag
+            CONFIG_CRAMFS=n
+            CONFIG_VXFS_FS=n
+            CONFIG_JFFS2_FS=n
+            CONFIG_HFS_FS=n
+            CONFIG_HFSPLUS_FS=n
+            CONFIG_UDF_FS=n
+            CONFIG_IP_DCCP=n
+            CONFIG_IP_SCTP=n
+            CONFIG_RDS=n
+            CONFIG_TIPC=n
+            CONFIG_FIREWIRE=n
+            CONFIG_THUNDERBOLT=n
+            EOF
+            
             cd "${packer_work}"
             
             # remove tkg watermark a linux-tkg-config/prepare | testing version
-            #if [[ -f "linux-tkg-config/prepare" ]]; then
-            #  sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
-            #  sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
-            #  sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
-            #  sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
-            #  sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
-            #fi
-
-            # ensure all of tkg- tag is removed at localversion | testing version
-            #grep -nE '(_tkg_watermark|localversion|pkgbase|tkg)' PKGBUILD linux-tkg-config/prepare 2>/dev/null || true
-
-            # check localversion file while created at execute prepare()/makepkg | testing version
-            #ls -la localversion* 2>/dev/null || true
-            #head -n 20 localversion* 2>/dev/null || true
+            if [[ -f "linux-tkg-config/prepare" ]]; then
+              sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
+              sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
+              sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
+              sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
+              sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
+            fi
 
             # prevent setlocalversion insert -dirty at prepare()/build() runtime | testing version
-            #if [[ -f "linux-tkg-config/prepare" ]]; then
-            #  sed -i 's/scripts\/setlocalversion --save-scmversion/scripts\/setlocalversion --save-scmversion; sed -i "s\/-dirty\/\/g" scripts\/setlocalversion/g' linux-tkg-config/prepare || true
-            #fi
+            if [[ -f "linux-tkg-config/prepare" ]]; then
+              sed -i 's/scripts\/setlocalversion --save-scmversion/scripts\/setlocalversion --save-scmversion; sed -i "s\/-dirty\/\/g" scripts\/setlocalversion/g' linux-tkg-config/prepare || true
+            fi
 
-            echo "#--[3.6] compile linux radova ikaria kernel"
+            # Execute unattended package build using default interactive prompts
+            yes '' | _EXT_CONFIG_PATH="${packer_work}/radova.cfg" makepkg -s --noconfirm
 
-            # clean -dirty tag at source tree, only when tag exist | testing version
-            #find "${packer_work}/src" -path '*/scripts/setlocalversion' -exec sed -i 's/echo "-dirty"//g; s/-dirty//g' {} + 2>/dev/null || true
-
-            # runing compiling porcess for kernel build
-            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
-              yes '' | makepkg -s --noconfirm 
-
-            # verify secs.myfrag Kconfig | testing version
-            grep -E '^(# )?CONFIG_(DEFAULT_HOSTNAME|CRAMFS|VXFS_FS|JFFS2_FS|HFS_FS|HFSPLUS_FS|UDF_FS|IP_DCCP|IP_SCTP|RDS|TIPC|FIREWIRE|THUNDERBOLT)[ =]' \
-              "${packer_work}/src"/linux-*/.config 2>/dev/null || true
           EOF
 
       - name: 4. Sign Package with GPG
