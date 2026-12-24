@@ -54,6 +54,8 @@ jobs:
         run: |
           set -euo pipefail
 
+          ls "$GITHUB_WORKSPACE/${PKG_REPO}"
+
           su - builder -c '
             set -euo pipefail
 
@@ -83,7 +85,7 @@ jobs:
 
             echo "#--[3.5] compile linux radova ikaria kernel"
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" makepkg -s --noconfirm
-          ' _ "${PKG_WORK}" "${PKG_REPO}"
+          ' _ "${PKG_WORK}" "$GITHUB_WORKSPACE/${PKG_REPO}"
 
       - name: 4. Sign Package with GPG
         env:
