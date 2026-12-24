@@ -18,12 +18,10 @@ jobs:
       GIT_USER: ${{ github.repository_owner || 'radova-core' }}
       GIT_REPO: casteral
       GIT_BRAN: main
-      REL_TAGS: 'ikaria'
-      PKG_DIRS: rebuild/openssh
-      DBS_NAME: ikaria.db.tar.zst
-      PKG_WORK: /tmp/builds-dir
-      SRC_WORK: /tmp/source-dir
-      GPG_HOME: /tmp/gpgkey-dir
+      REL_TAGS: ikaria
+      PKG_NAME: hyprland
+      PKG_WORK: /home/builder/worker
+      GPG_HOME: /home/builder/gpgkey
 
     steps:
       - name: 1. Checkout source repo

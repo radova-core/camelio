@@ -26,10 +26,11 @@ jobs:
       GPG_HOME: /home/builder/gpgkey
 
     steps:
-      - name: 1. Checkout source repo
+      - name: 1. Prepare Repository Sources
         uses: actions/checkout@v4
 
-      - name: 2. Prepare Build System
+
+      - name: 2. Preparing Compiler Engines
         run: |
           set -euo pipefail
 
@@ -53,7 +54,7 @@ jobs:
           chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}"
 
 
-      - name: 3. Build Package Normal
+      - name: 3. Compiling Official Package
         run: |
           set -euo pipefail
 
@@ -69,7 +70,8 @@ jobs:
             makepkg -sf --noconfirm
           EOF
 
-      - name: 4. Sign Package with GPG
+
+      - name: 4. Sign Package with GPG keys
         env:
           GPG_KEYS: ${{ secrets.PGPG_KEYS }}
           GPG_PASS: ${{ secrets.PGPG_PASS }}
@@ -116,7 +118,7 @@ jobs:
           done
 
 
-      - name: 5. Upload To Package Release
+      - name: 5. Upload To Package Released
         env:
           GH_TOKEN: ${{ secrets.REPO_KEYS }}
         run: |
@@ -149,6 +151,7 @@ jobs:
           gh release upload "$REL_TAGS" "${assets[@]}" \
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
+
 
       - name: 6. Update Repository Database
         env:
