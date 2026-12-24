@@ -1,4 +1,4 @@
-name: 01 - Official Package Compiler
+name: 01 - Official Package Compilers
 
 on:
   workflow_dispatch:
