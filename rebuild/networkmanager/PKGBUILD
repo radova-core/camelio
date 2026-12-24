@@ -1,6 +1,12 @@
 # Maintainer: Sultan Fajar Ramadhan <sultan@radova.org>
 
-pkgname=networkmanager
+pkgbase=networkmanager
+pkgname=(
+  networkmanager
+  libnm
+  nm-cloud-setup
+  networkmanager-docs
+)
 pkgver=1.58.1
 pkgrel=3
 pkgdesc="Network connection manager and user applications"
@@ -50,45 +56,6 @@ makedepends=(
   systemd-libs
   vala
   wpa_supplicant
-)
-depends=(
-  audit
-  bash
-  curl
-  glib2
-  glibc
-  iproute2
-  iwd
-  jansson
-  libbpf
-  libgcc
-  libmm-glib
-  libndp
-  libnewt
-  libnm
-  libpsl
-  libteam
-  mobile-broadband-provider-info
-  nspr
-  nss
-  readline
-  slang
-  systemd-libs
-)
-optdepends=(
-  'bluez: Bluetooth support'
-  'dhcpcd: alternative DHCP client'
-  'dnsmasq: connection sharing'
-  'firewalld: firewall support'
-  'iptables: connection sharing'
-  'iwd: wpa_supplicant alternative'
-  'libnvme: NBFT support'
-  'modemmanager: cellular network support'
-  'nftables: connection sharing'
-  'openresolv: alternative resolv.conf manager'
-  'pacrunner: PAC proxy support'
-  'polkit: let non-root users control networking'
-  'ppp: dialup connection support'
 )
 checkdepends=(
   libx11
@@ -155,7 +122,7 @@ build() {
 
     # miscellaneous
     -D vapi=true
-    -D docs=false
+    -D docs=true
     -D more_asserts=no
     -D more_logging=false
     -D qt=false
@@ -170,8 +137,60 @@ check() {
   NMTST_FORCE_REAL_ROOT=1 meson test -C build --print-errorlogs
 }
 
-package() {
-  echo "Installing ${pkgname}..."
+_pick() {
+  local p="$1" f d; shift
+  for f; do
+    d="$srcdir/$p/${f#$pkgdir/}"
+    mkdir -p "$(dirname "$d")"
+    mv "$f" "$d"
+    rmdir -p --ignore-fail-on-non-empty "$(dirname "$f")"
+  done
+}
+
+package_networkmanager() {
+  depends=(
+    audit
+    bash
+    curl
+    glib2
+    glibc
+    iproute2
+    jansson
+    libbpf
+    libgcc
+    libmm-glib
+    libndp
+    libnewt
+    libnm
+    libpsl
+    libteam
+    mobile-broadband-provider-info
+    nspr
+    nss
+    readline
+    slang
+    systemd-libs
+    wpa_supplicant
+  )
+  optdepends=(
+    'bluez: Bluetooth support'
+    'dhcpcd: alternative DHCP client'
+    'dnsmasq: connection sharing'
+    'firewalld: firewall support'
+    'iptables: connection sharing'
+    'iwd: wpa_supplicant alternative'
+    'libnvme: NBFT support'
+    'modemmanager: cellular network support'
+    'nftables: connection sharing'
+    'openresolv: alternative resolv.conf manager'
+    'pacrunner: PAC proxy support'
+    'polkit: let non-root users control networking'
+    'ppp: dialup connection support'
+  )
+  backup=(etc/NetworkManager/NetworkManager.conf)
+
+  # NM wants to move to LGPL only, but there's still GPL code left
+  license+=(GPL-2.0-or-later)
 
   meson install -C build --destdir "$pkgdir"
 
@@ -199,20 +218,63 @@ END
 
   shopt -s globstar
 
-  rm -rf usr/include/libnm \
-       usr/lib/girepository-1.0/NM-* \
-       usr/lib/libnm.* \
-       usr/lib/nm-libnm-helper \
-       usr/lib/pkgconfig/libnm.pc \
-       usr/share/gir-1.0/NM-* \
-       usr/share/vala/vapi/libnm.* \
-       usr/lib/**/*nm-cloud-setup* \
-       usr/share/man/*/nm-cloud-setup* \
-       usr/lib/systemd/system/NetworkManager.service.d/NetworkManager-ovs.conf
+  _pick docs usr/share/gtk-doc
 
+  _pick libnm usr/include/libnm
+  _pick libnm usr/lib/girepository-1.0/NM-*
+  _pick libnm usr/lib/libnm.*
+  _pick libnm usr/lib/nm-libnm-helper
+  _pick libnm usr/lib/pkgconfig/libnm.pc
+  _pick libnm usr/share/gir-1.0/NM-*
+  _pick libnm usr/share/vala/vapi/libnm.*
+
+  _pick cloud usr/lib/**/*nm-cloud-setup*
+  _pick cloud usr/share/man/*/nm-cloud-setup*
+
+  # Not actually packaged (https://bugs.archlinux.org/task/69138)
+  _pick ovs usr/lib/systemd/system/NetworkManager.service.d/NetworkManager-ovs.conf
 
   # Restore empty dir
   install -d usr/lib/NetworkManager/dispatcher.d/no-wait.d
+}
+
+package_libnm() {
+  pkgdesc="NetworkManager client library"
+  depends=(
+    glib2
+    glibc
+    libgcc
+    nspr
+    nss
+    systemd-libs
+    util-linux-libs
+  )
+  provides=(libnm.so)
+
+  mv libnm/* "$pkgdir"
+}
+
+package_nm-cloud-setup() {
+  pkgdesc="Automatically configure NetworkManager in cloud"
+  depends=(
+    bash
+    curl
+    glib2
+    glibc
+    jansson
+    libgcc
+    libnm
+    networkmanager
+  )
+
+  mv cloud/* "$pkgdir"
+}
+
+package_networkmanager-docs() {
+  pkgdesc+=" (API documentation)"
+  depends=()
+
+  mv docs/* "$pkgdir"
 }
 
 # vim:set sw=2 sts=-1 et:
