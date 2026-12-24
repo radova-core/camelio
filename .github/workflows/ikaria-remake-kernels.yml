@@ -81,7 +81,6 @@ jobs:
 
             echo "#--[3.5] compile linux radova ikaria kernel"
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" makepkg -s --noconfirm
-
           ' _ "${PKG_WORK}" "${SRC_WORK}"
 
       - name: 4. Sign Package with GPG
