@@ -104,7 +104,7 @@ jobs:
               tail -n 80 /tmp/makepkg.log
               exit "$rc"
             fi
-          ' "${PKG_WORK}" "${PKG_REPO}"
+          ' "${PKG_WORK}" "${GITHUB_WORKSPACE}/${PKG_REPO}"
 
       - name: 4. Sign Package with GPG
         env:
