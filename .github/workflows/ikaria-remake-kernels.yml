@@ -94,7 +94,7 @@ jobs:
             # Ensure all of tkg- tag is removed at localversion | tested version
             grep -nE '(_tkg_watermark|localversion|pkgbase|tkg)' PKGBUILD linux-tkg-config/prepare 2>/dev/null || true
 
-            # Cek file localversion yang terbentuk saat prepare()/makepkg berjalan
+            # check localversion file while created at execute prepare()/makepkg | tested version
             ls -la localversion* 2>/dev/null || true
             head -n 20 localversion* 2>/dev/null || true
 
