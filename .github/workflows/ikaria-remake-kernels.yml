@@ -60,26 +60,26 @@ jobs:
 
             echo "#--[3.1] declara working repository"
             packer_dirs="$1"
-            packer_work="$2"
+            packer_repo="$2"
 
             echo "#--[3.2] testing configuration file"
             test -f "${packer_dirs}/main.cfg"
             test -f "${packer_dirs}/secs.cfg"
 
             echo "#--[3.3] cloning resource upstream"
-            git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
+            git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_repo}"
 
             echo "#--[3.4] prepare kernel cofiguration"
-            cp "${packer_dirs}/main.cfg" "${packer_work}/customization.cfg"
-            cp "${packer_dirs}/secs.cfg" "${packer_work}/secs.myfrag"
+            cp "${packer_dirs}/main.cfg" "${packer_repo}/customization.cfg"
+            cp "${packer_dirs}/secs.cfg" "${packer_repo}/secs.myfrag"
 
             echo "#--[3.5] prepare kernel sources"
-            cd "${packer_work}/"
+            cd "${packer_repo}/"
             sed -i 's/-tkg-\${_custom_pkgbase#linux-}/-radova-ikaria/g' linux-tkg-config/prepare
             sed -i 's/-tkg-/-radova-ikaria-/g' linux-tkg-config/prepare
 
             echo "#--[3.5] compile linux radova ikaria kernel"
-            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" makepkg -s --noconfirm
+            PKGDEST="${packer_repo}" _EXT_CONFIG_PATH="${packer_repo}/customization.cfg" makepkg -s --noconfirm
           ' _ "${PKG_WORK}" "${PKG_REPO}"
 
       - name: 4. Sign Package with GPG
