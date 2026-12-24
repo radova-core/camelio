@@ -39,6 +39,7 @@ jobs:
           rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
 
           echo "#--[2.2] install dev packages" 
+          pacman -Syu --noconfirm
           pacman -S --noconfirm git github-cli bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
 
           echo "#--[2.3] prepare directory"
