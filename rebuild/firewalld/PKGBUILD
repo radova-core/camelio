@@ -1,6 +1,7 @@
 # Maintainer: Sultan Fajar Ramadhan <sultan@radova.org>
 
-pkgname=firewalld
+pkgbase=firewalld
+pkgname=('firewalld' 'python-firewall' 'firewall-config' 'firewall-applet' 'firewalld-test')
 pkgver=2.5.2
 pkgrel=2
 url="https://firewalld.org"
@@ -32,8 +33,8 @@ sha256sums=('cc9286db442cbaa9c2c0c6d73126ddbd9397199af8943e37960981e34eb04b2b'
             '7f0a3a4178af96424744a85ed0c8f0d5b7e1783cc3a5b7c2b649213d35f69ee0')
 
 prepare() {
-	echo "Preparing ${pkgname}..."
-	cd "${pkgname}"
+	echo "Preparing ${pkgbase}..."
+	cd "${pkgbase}"
 
 	# Use '/etc/conf.d' rather than '/etc/sysconfig'
 	patch -Np1 -i "${srcdir}/firewalld-sysconfigdir.patch"
@@ -46,8 +47,8 @@ prepare() {
 }
 
 build() {
-	echo "Building ${pkgname}..."
-	cd "${pkgname}"
+	echo "Building ${pkgbase}..."
+	cd "${pkgbase}"
 	./configure \
 		--prefix=/usr \
 		--localstatedir=/var \
@@ -64,7 +65,7 @@ build() {
 
 
 _install() {
-	echo "Installing files to ${pkgdir}..."
+	echo "Installing ${pkgname}..."
 	# Custom function to move files to each split packages
 	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
 	local src f dir
@@ -78,8 +79,8 @@ _install() {
 	done
 }
 
-package() {
-	echo "Installing ${pkgname}..."
+package_firewalld() {
+	echo "Installing ${pkgbase}..."
 	pkgdesc="Firewall daemon with D-Bus interface"
 	depends=('glib2' 'python-firewall' 'python-capng')
 	optdepends=('bash-completion: bash completion'
@@ -90,10 +91,10 @@ package() {
 		    'firewalld-test: firewallD test suite')
 	backup=('etc/conf.d/firewalld'
 	        'etc/firewalld/firewalld.conf')
-	install="${pkgname}.install"
+	install="${pkgbase}.install"
 
 	# Selectively install files
-	# Can be dropped in favor of https://archlinux.org once available
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
 	_install fakeinstall/etc/conf.d/firewalld
 	_install fakeinstall/etc/firewalld/*
 	_install fakeinstall/etc/logrotate.d/firewalld
@@ -119,5 +120,65 @@ package() {
             "${srcdir}/${cfg}" \
             "${pkgdir}/etc/firewalld/zones/${cfg}"
     done
-	
+}
+
+package_python-firewall() {
+	echo "Installing ${pkgname}..."
+	pkgdesc="Python bindings for firewallD"
+	depends=('python' 'python-dbus' 'python-gobject' 'nftables')
+
+	# Selectively install files
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	_install fakeinstall/usr/lib/python*/*
+
+	python -m compileall -d /usr/lib "${pkgdir}/usr/lib"
+	python -O -m compileall -d /usr/lib "${pkgdir}/usr/lib"
+}
+
+package_firewall-config() {
+	echo "Installing ${pkgname}..."
+	pkgdesc="Graphical user interface for firewallD configuration"
+	depends=('firewalld' 'gtk3' 'hicolor-icon-theme')
+
+	# Selectively install files
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	_install fakeinstall/usr/bin/firewall-config
+	_install fakeinstall/usr/share/applications/firewall-config.desktop
+	_install fakeinstall/usr/share/firewalld/firewall-config.glade
+	_install fakeinstall/usr/share/firewalld/gtk3_chooserbutton.py
+	_install fakeinstall/usr/share/firewalld/gtk3_niceexpander.py
+	_install fakeinstall/usr/share/glib-2.0/schemas/org.fedoraproject.FirewallConfig.gschema.xml
+	_install fakeinstall/usr/share/icons/hicolor/*/apps/firewall-config.png
+	_install fakeinstall/usr/share/icons/hicolor/*/apps/firewall-config.svg
+	_install fakeinstall/usr/share/man/man1/firewall-config.1
+	_install fakeinstall/usr/share/metainfo/org.firewalld.firewall-config.metainfo.xml
+}
+
+package_firewall-applet() {
+	echo "Installing ${pkgname}..."
+	pkgdesc="Systray applet for firewallD"
+	depends=('firewalld' 'firewall-config' 'libnotify' 'python-pyqt6' 'hicolor-icon-theme')
+        optdepends=('nm-connection-editor: change connection zones')
+
+	# Selectively install files
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	_install fakeinstall/etc/firewall/applet.conf
+	_install fakeinstall/etc/xdg/autostart/firewall-applet.desktop
+	_install fakeinstall/usr/bin/firewall-applet
+	_install fakeinstall/usr/share/icons/hicolor/*/apps/firewall-applet*.png
+	_install fakeinstall/usr/share/icons/hicolor/*/apps/firewall-applet*.svg
+	_install fakeinstall/usr/share/man/man1/firewall-applet.1
+}
+
+package_firewalld-test() {
+	echo "Installing ${pkgname}..."
+	pkgdesc="FirewallD test suite"
+	depends=('firewalld')
+
+	# Selectively install files
+	# Can be dropped in favor of https://gitlab.archlinux.org/-/snippets/3770 once available
+	_install fakeinstall/usr/share/firewalld/testsuite/*
+
+	# make sure there are no files left to install
+	find fakeinstall -depth -print0 | xargs -0 rmdir
 }
