@@ -50,7 +50,7 @@ jobs:
           echo "#--[2.5] grant user access"
           chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}"
 
-      - name: 3. Build Package AUR SKIP
+      - name: 3. Compiling Untrusted Package
         run: |
           set -euo pipefail
 
