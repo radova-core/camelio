@@ -46,7 +46,7 @@ jobs:
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           mkdir -p /home/builder/kernel
-          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}"
+          chown -R builder:builder "$GITHUB_WORKSPACE" /home/builder/kernel
 
       - name: 3. Build Package Manual
         run: |
