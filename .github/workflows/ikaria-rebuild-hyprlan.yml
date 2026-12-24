@@ -46,12 +46,11 @@ jobs:
 
           echo "#--[2.4] prepare directory"
           rm -rf "${PKG_WORK}" 
-          ls -la "${GITHUB_WORKSPACE}/${PKG_REPO}"
           mv -f  "${GITHUB_WORKSPACE}/${PKG_REPO}" "${PKG_WORK}" 
           ls -la "${PKG_WORK}"
 
           echo "#--[2.5] grant user access"
-          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_REPO}" "${PKG_WORK}"
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}"
 
       - name: 3. Build Package Normal
         run: |
