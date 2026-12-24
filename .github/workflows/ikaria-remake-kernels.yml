@@ -73,9 +73,8 @@ jobs:
             cp "${packer_dirs}/main.cfg" "${packer_work}/customization.cfg"
             cp "${packer_dirs}/secs.cfg" "${packer_work}/secs.myfrag"
 
+            echo "#--[3.5] prepare kernel sources"
             cd "${packer_work}/"
-
-            echo "#--[3.5] rename kernel release cofiguration"
             sed -i 's/-tkg-\${_custom_pkgbase#linux-}/-radova-ikaria/g' linux-tkg-config/prepare
             sed -i 's/-tkg-/-radova-ikaria-/g' linux-tkg-config/prepare
 
