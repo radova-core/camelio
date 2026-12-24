@@ -56,7 +56,8 @@ jobs:
           set -euo pipefail
 
           su - builder -c '
-
+            set -euo pipefail
+            
             packer_dirs = "$1"
             packer_work = "$2"
 
