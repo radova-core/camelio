@@ -10,7 +10,7 @@ set -e
 #install_source=$(dirname "$PWD")
 #targets_source="sources/airootfs"
 
-install_source="$(realpath -m "../source/latest")"
+install_source="$(realpath -m "../profiles")"
 targets_source="$install_source/airootfs"
 targets_worker="$(realpath -m "../worker")" 
 targets_output="$(realpath -m "../output")"
@@ -26,8 +26,8 @@ function packers_repo_build() {
         echo "Error: file packages.txt not found"
         exit 1
     else
-        sudo mkdir -p "$targets_source/var/cache/pacman/tempdb" 
-        sudo pacman -Syw --noconfirm --dbpath "$targets_source/var/cache/pacman/tempdb" --cachedir "$targets_source/var/cache/pacman" -  < "$install_source/packages.txt" 
+        sudo mkdir -p "$targets_source/var/cache/pacman/tempdb"
+        sudo pacman -Syw --noconfirm  --disable-sandbox --dbpath "$targets_source/var/cache/pacman/tempdb" --cachedir "$targets_source/var/cache/pacman" -  < "$install_source/packages.txt" 
         sudo rm -fr "$targets_source/var/cache/pacman/tempdb"
     fi
 

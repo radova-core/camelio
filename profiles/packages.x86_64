@@ -29,17 +29,19 @@ exfatprogs
 f2fs-tools
 fatresize
 foot-terminfo
+filesystem
 fsarchiver
 git
 gpart
 gpm
 gptfdisk
-grml-zsh-config
+zsh
 grub
 hdparm
 hyperv
 intel-ucode
 irssi
+iwd
 jfsutils
 kitty-terminfo
 ldns
@@ -109,7 +111,6 @@ spectacle
 squashfs-tools
 sudo
 syslinux
-systemd-resolvconf
 systemsettings
 tcpdump
 terminus-font
@@ -132,4 +133,3 @@ xcb-util-cursor
 xdg-utils
 xfsprogs
 xl2tpd
-broadcom-wl-dkms

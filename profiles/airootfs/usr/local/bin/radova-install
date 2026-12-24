@@ -113,23 +113,23 @@ install_show_header
 echo "step 19"
 sed -i 's/^HOOKS=.*/HOOKS=(base udev autodetect microcode modconf kms keyboard keymap consolefont plymouth block encrypt filesystems fsck)/' /mnt/etc/mkinitcpio.conf
 mkdir -p /mnt/boot/EFI/Linux
-cat << 'PRESET' > /mnt/etc/mkinitcpio.d/linux-lts.preset
-# mkinitcpio preset file for the 'linux-lts' package (UKI)
+cat << 'PRESET' > /mnt/etc/mkinitcpio.d/linux-radova.preset
+# mkinitcpio preset file for the 'linux-radova' package (UKI)
 ALL_config="/etc/mkinitcpio.conf"
-ALL_kver="/boot/vmlinuz-linux-lts"
-ALL_kerneldest="/boot/vmlinuz-linux-lts"
+ALL_kver="/boot/vmlinuz-linux-radova"
+ALL_kerneldest="/boot/vmlinuz-linux-radova"
 
 PRESETS=('default')
 #PRESETS=('default' 'fallback')
 
 #default_config="/etc/mkinitcpio.conf"
-#default_image="/boot/initramfs-linux-lts.img"
+#default_image="/boot/initramfs-linux-radova.img"
 default_uki="/boot/EFI/Linux/radova-linux.efi"
 #default_options="--splash /usr/share/systemd/bootctl/splash-arch.bmp"
 
 #fallback_config="/etc/mkinitcpio.conf"
-#fallback_image="/boot/initramfs-linux-lts-fallback.img"
-#fallback_uki="/boot/EFI/Linux/radova-linux-lts-fallback.efi"
+#fallback_image="/boot/initramfs-linux-radova-fallback.img"
+#fallback_uki="/boot/EFI/Linux/radova-linux-fallback.efi"
 #fallback_options="-S autodetect"
 
 PRESET
@@ -168,6 +168,7 @@ systemctl enable polkit
 systemctl enable greetd.service
 systemctl enable bluetooth.service
 systemctl enable --global pipewire-pulse
+systemctl enable --global xdg-desktop-portal
 systemctl disable wpa_supplicant.service
 systemctl disable systemd-networkd-wait-online.service
 systemctl mask systemd-networkd-wait-online.service 
@@ -178,19 +179,18 @@ echo " Service Setup Successfully"
 clear
 }
 
-install_chroot_netw () {
-install_show_header
-echo "step 16"
-mkdir -p /mnt/etc/NetworkManager/conf.d
-cat << 'EOF' > /mnt/etc/NetworkManager/conf.d/wifi_backend.conf
-[device]
-wifi.backend=iwd
+install_chroot_sign () {
+arch-chroot /mnt /bin/bash <<EOF
+set -e
+pacman-key --init
+pacman-key --populate archlinux
+pacman-key --add /root/radova.asc
+pacman-key --lsign-key B8156841F6AA42A7
+rm -f /root/radova.asc
+gpgconf --homedir /etc/pacman.d/gnupg --kill all
 EOF
+sleep 3
 
-clear
-install_show_header
-echo " Network Setup Successfully"
-clear
 }
 
 
@@ -205,6 +205,7 @@ echo "root:$pw" | chpasswd &&
 echo "$username ALL=(ALL:ALL) ALL" > /etc/sudoers.d/user &&
 chmod 440 /etc/sudoers.d/user
 chown -R "$username":"$username" /home/"$username"
+usermod -aG wheel "$username"
 EOF
 arch-chroot /mnt chsh -s /usr/bin/zsh root
 clear
@@ -260,9 +261,9 @@ install_chroot_time
 install_chroot_loca
 install_chroot_host
 install_chroot_user
-install_chroot_netw
 install_chroot_serv
 install_chroot_encr
+install_chroot_sign
 install_chroot_mkin
 install_chroot_boot
 }
@@ -301,14 +302,11 @@ EOF
 
 install_config_clon () {
 echo "Step 11"
-arch-chroot /mnt plymouth-set-default-theme spinner &&
-rm -fr /mnt/usr/share/plymouth/themes/spinner/watermark.png &&
-rm -fr /mnt/etc/plymouth/plymouthd.conf &&
-rm -fr /mnt/usr/share/noctalia/assets/noctalia-wallpaper.png &&
+genfstab -U /mnt > /mnt/etc/fstab &&
 rm -fr /mnt/etc/pacman-offline.conf &&
 cp -fr /prep/* /mnt/ &&
 rm -fr /prep &&
-genfstab -U /mnt > /mnt/etc/fstab
+
 clear
 }
 
@@ -335,10 +333,10 @@ else
     echo "Processor not recognized. No additional microcode installed."
 fi
 
-pacstrap -C /etc/pacman-offline.conf /mnt base base-devel wireless-regdb linux-lts linux-lts-headers linux-firmware-other linux-firmware $ucodes \
-    wget vim openssh firewalld snapper btrfs-assistant networkmanager iwd ghostty ghostty-terminfo btrfs-progs limine efibootmgr iptables-nft \
-    pipewire pipewire-alsa polkit pipewire-jack gtk3 gtk4 pipewire-pulse brightnessctl fastfetch mkinitcpio firefox xdg-desktop-portal-gtk luciole \
-    xdg-desktop-portal-gnome noctalia-greeter greetd xwayland-satellite niri noctalia bluez plymouth zsh mpv zram-generator zsh-completions
+pacstrap -C /etc/pacman-offline.conf /mnt base base-devel wireless-regdb linux-radova linux-radova-headers linux-firmware-other linux-firmware $ucodes \
+    wget vim openssh firewalld snapper networkmanager sof-firmware iwd ghostty ghostty-terminfo btrfs-progs limine efibootmgr iptables-nft \
+    pipewire papers showtime gst-libav gst-plugins-bad gst-plugins-ugly pipewire-alsa polkit pipewire-jack gtk3 gtk4 pipewire-pulse brightnessctl fastfetch mkinitcpio firefox xdg-desktop-portal-gtk luciole \
+    xdg-desktop-portal-gnome noctalia-greeter xwayland-satellite niri noctalia bluez plymouth zsh mpv zram-generator zsh-completions yay
 clear
 install_show_header
 echo " Packages Successfully"
@@ -413,9 +411,9 @@ clear
 
 install_partisi_prim_encrypt () {
 echo "Step 8"
-echo -n "$pw" | cryptsetup luksFormat $root
-echo -n "$pw" | cryptsetup open "$root" root -
-mkfs.btrfs -f -L "primary" /dev/mapper/root
+echo -n "$pw" | cryptsetup luksFormat $root &&
+echo -n "$pw" | cryptsetup open "$root" root - &&
+mkfs.btrfs -f -L "primary" /dev/mapper/root &&
 clear
 }
 
