@@ -105,10 +105,13 @@ jobs:
         run: |
           set -euo pipefail
 
+          title="${REL_TAGS^^}"
+          leads="${REL_TAGS^}"
+
           gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
             gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
-              --title "IKARIA" \
-              --notes "Ikaria Chapter Packages Repository"
+              --title "${title}" \
+              --notes "${leads} Chapter Packages Repository"
 
           shopt -s nullglob
           assets=()
@@ -151,8 +154,8 @@ jobs:
             "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
             "$PAGE_DIR"
 
-          mkdir -p "$PAGE_DIR/ikaria"
-          cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
+          mkdir -p "$PAGE_DIR/${REL_TAGS}"
+          cp "$PAGE_DIR/${REL_TAGS}"/${REL_TAGS}.* "$DTBS_DIR/" 2>/dev/null || true
 
           shopt -s nullglob
           pkg_names=()
@@ -170,8 +173,8 @@ jobs:
           done
           popd >/dev/null
 
-          rm -f "$PAGE_DIR/ikaria"/ikaria.*
-          cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
+          rm -f "$PAGE_DIR/${REL_TAGS}"/${REL_TAGS}.*
+          cp "$DTBS_DIR"/${REL_TAGS}.* "$PAGE_DIR/${REL_TAGS}/"
 
           git -C "$PAGE_DIR" config user.name "almuhdilkarim"
           git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
@@ -180,6 +183,6 @@ jobs:
           if git -C "$PAGE_DIR" diff --cached --quiet; then
             echo "Nothing change at ${REL_TAGS} database"
           else
-            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${pkg_names[*]}"
+            git -C "$PAGE_DIR" commit -m "radova chapter ${REL_TAGS}: update db for ${pkg_names[*]}"
             git -C "$PAGE_DIR" push origin "$GIT_BRAN"
           fi
