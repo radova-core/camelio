@@ -1,0 +1,229 @@
+name: 02 - Kernel Dirties Deployment
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'rebuild/kernels/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container:
+      image: archlinux:base-devel
+      options: --user root
+    env:
+      GIT_USER: ${{ github.repository_owner || 'radova-core' }}
+      GIT_REPO: casteral
+      GIT_BRAN: main
+      REL_TAGS: ikaria
+      PKG_REPO: rebuild/kernels
+      PKG_WORK: /home/builder/kernel
+      GPG_HOME: /home/builder/gpgkey
+      
+    steps:
+      - name: Reclaim runner disk space
+        run: |
+          # Remove pre-installed SDKs and toolchains to ensure sufficient workspace for kernel compilation
+          rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
+
+      - name: Update system and install build dependencies
+        run: |
+          # Synchronize package databases and upgrade base system
+          pacman -Syu --noconfirm
+
+          # Install required toolchain, GitHub CLI, compression utilities, and kernel build dependencies
+          pacman -S --noconfirm git github-cli bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
+
+      - name: Provision unprivileged build user
+        run: |
+          # Create dedicated non-root user as required by Arch Linux's makepkg
+          useradd -m builder
+          echo "builder ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers
+
+      - name: Clone Linux-TKG and configure kernel profile
+        run: |
+          su - builder -c "
+            # Perform shallow clone of the upstream Linux-TKG repository
+            git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git /home/builder/kernel
+
+            # Generate external build configuration for Linux Radova (BORE scheduler, Zen 1 target)
+            cat << 'EOF' > /home/builder/kernel/radova.cfg
+          _distro=\"Arch\"
+          _custom_pkgbase=\"linux-radova\"
+          _cpusched=\"bore\"
+          _processor_opt=\"generic\"
+          _timer_freq=\"500\"
+          _default_cpu_gov=\"schedutil\"
+          _glitched_base=\"false\"
+          _modprobeddb=\"false\"
+          _menucfg=\"false\"
+          _user_patches=\"false\"
+          _NUKR=\"true\"
+          EOF
+
+            # Apply CIS Benchmark kernel configuration fragment to disable legacy filesystems and attack surfaces
+            cat << 'EOF' > /home/builder/kernel/cis.myfrag
+          CONFIG_CRAMFS=n
+          CONFIG_VXFS_FS=n
+          CONFIG_JFFS2_FS=n
+          CONFIG_HFS_FS=n
+          CONFIG_HFSPLUS_FS=n
+          CONFIG_UDF_FS=n
+          CONFIG_IP_DCCP=n
+          CONFIG_IP_SCTP=n
+          CONFIG_RDS=n
+          CONFIG_TIPC=n
+          CONFIG_FIREWIRE=n
+          CONFIG_THUNDERBOLT=n
+          EOF
+
+          if [[ -f "linux-tkg-config/prepare" ]]; then
+            sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
+            sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
+            sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
+            sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
+            sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
+          fi
+
+          if [[ -f "linux-tkg-config/prepare" ]]; then
+            sed -i 's|scripts/setlocalversion --save-scmversion|scripts/setlocalversion --save-scmversion; sed -i "s/-dirty//g" scripts/setlocalversion|g' linux-tkg-config/prepare || true
+          fi
+          "
+
+      - name: Compile kernel packages
+        run: |
+          su - builder -c "
+            cd /home/builder/kernel
+            # Execute unattended package build using default interactive prompts
+            yes '' | _EXT_CONFIG_PATH=/home/builder/kernel/radova.cfg makepkg -s --noconfirm
+          "
+          
+
+      - name: 4. Sign Package with GPG
+        env:
+          GPG_KEYS: ${{ secrets.PGPG_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          export GNUPGHOME="${GPG_HOME}"
+          rm -rf "${GNUPGHOME}"
+          mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
+          printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
+          gpgconf --kill gpg-agent || true
+
+          printf '%s\n' "$GPG_KEYS" | gpg --batch --import
+
+          shopt -s nullglob
+          pkgs=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            [[ "$f" == *.sig ]] && continue
+            pkgs+=( "$f" )
+          done
+
+          if (( ${#pkgs[@]} == 0 )); then
+            echo "::error::Tidak ada file paket *.pkg.tar.* di ${PKG_WORK}"
+            ls -la "${PKG_WORK}" || true
+            exit 1
+          fi
+
+          for pkg_file in "${pkgs[@]}"; do
+            sig_file="${pkg_file}.sig"
+            rm -f "${sig_file}"
+            echo "Signing: $(basename "$pkg_file")"
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "$GPG_PASS" \
+              --default-key "$GPG_UNIQ" \
+              --detach-sign --no-armor -o "$sig_file" "$pkg_file"
+          done
+
+      - name: 5. Upload Into Repo Release
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+        run: |
+          set -euo pipefail
+
+          gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
+            gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
+              --title "IKARIA" \
+              --notes "Ikaria Chapter Packages Repository"
+
+          shopt -s nullglob
+          assets=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            assets+=( "$f" )
+          done
+
+          if (( ${#assets[@]} == 0 )); then
+            echo "::error::Tidak ada artefak paket atau signature untuk di-upload di ${PKG_WORK}"
+            exit 1
+          fi
+
+          gh release upload "$REL_TAGS" "${assets[@]}" \
+            --repo "$GIT_USER/$GIT_REPO" \
+            --clobber
+
+      - name: 6. Update Package Database
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+          GPG_PASS: ${{ secrets.PGPG_PASS }}
+          GPG_UNIQ: ${{ secrets.PGPG_UNIQ }}
+        run: |
+          set -euo pipefail
+
+          export GNUPGHOME="${GPG_HOME}"
+
+          PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
+          DTBS_DIR="${RUNNER_TEMP}/db-work"
+          NAME_DBS="${REL_TAGS}.db.tar.zst"
+
+          if [ -e "$PAGE_DIR" ]; then
+            chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
+            rm -rf "$PAGE_DIR"
+          fi
+
+          rm -rf "$DTBS_DIR"
+          mkdir -p "$DTBS_DIR"
+
+          git clone --branch "$GIT_BRAN" --depth 1 \
+            "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
+            "$PAGE_DIR"
+
+          mkdir -p "$PAGE_DIR/ikaria"
+          cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
+
+          shopt -s nullglob
+          pkg_names=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            [[ "$f" == *.sig ]] && continue
+            cp "$f" "${f}.sig" "$DTBS_DIR/"
+            pkg_names+=( "$(basename "$f")" )
+          done
+
+          pushd "$DTBS_DIR" >/dev/null
+          echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$NAME_DBS" "${pkg_names[@]}"
+          for name in "${pkg_names[@]}"; do
+            rm -f "$name" "${name}.sig"
+          done
+          popd >/dev/null
+
+          rm -f "$PAGE_DIR/ikaria"/ikaria.*
+          cp "$DTBS_DIR"/ikaria.* "$PAGE_DIR/ikaria/"
+
+          git -C "$PAGE_DIR" config user.name "almuhdilkarim"
+          git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
+          git -C "$PAGE_DIR" add "${REL_TAGS}/"
+
+          if git -C "$PAGE_DIR" diff --cached --quiet; then
+            echo "Nothing change at ${REL_TAGS} database"
+          else
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${pkg_names[*]}"
+            git -C "$PAGE_DIR" push origin "$GIT_BRAN"
+          fi
