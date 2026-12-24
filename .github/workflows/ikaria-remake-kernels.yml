@@ -77,14 +77,29 @@ jobs:
             cp "${packer_repo}/main.cfg" "${packer_work}/customization.cfg"
             cp "${packer_repo}/secs.cfg" "${packer_work}/secs.myfrag"
 
-            echo "#--[3.5] prepare kernel sources"
+            echo "#--[3.5] apply local patch file"
             cd "${packer_work}/"
-            #sed -i 's/-dirty//g' "scripts/setlocalversion"
-            sed -i 's/-tkg-\${_custom_pkgbase#linux-}/-radova-ikaria/g' linux-tkg-config/prepare
-            sed -i 's/-tkg-/-radova-ikaria-/g' linux-tkg-config/prepare
+            if [[ -f "${packer_repo}/localversion.patch" ]]; then
+              git apply --check "${packer_repo}/localversion.patch" 2>/dev/null \
+                && git apply "${packer_repo}/localversion.patch" \
+                || patch -p1 --forward --batch < "${packer_repo}/localversion.patch"
+            fi
 
-            echo "#--[3.5] compile linux radova ikaria kernel"
-            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" makepkg -s --noconfirm
+            echo "#--[3.6] compile linux radova ikaria kernel"
+            jobs="$(nproc)"
+            export MAKEFLAGS="-j${jobs}"
+            export ZSTD_NBTHREADS="${jobs}"
+   
+            set +e
+            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
+              makepkg -s --noconfirm 2>&1 | tee /tmp/makepkg.log
+            rc=${PIPESTATUS[0]}
+            set -e
+
+            if [[ "$rc" -ne 0 ]]; then
+              tail -n 80 /tmp/makepkg.log
+              exit "$rc"
+            fi
           ' _ "${PKG_WORK}" "$GITHUB_WORKSPACE/${PKG_REPO}"
 
       - name: 4. Sign Package with GPG
