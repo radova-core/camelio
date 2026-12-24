@@ -21,7 +21,7 @@ jobs:
       GIT_REPO: casteral
       GIT_BRAN: main
       REL_TAGS: 'ikaria'
-      PKG_DIRS: rebuild/kernels
+      PKG_REPO: rebuild/kernels
       DBS_NAME: ikaria.db.tar.zst
       PKG_WORK: /tmp/builds-dir
       SRC_WORK: /tmp/source-dir
@@ -80,7 +80,7 @@ jobs:
 
             echo "#--[3.5] compile linux radova ikaria kernel"
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" makepkg -s --noconfirm
-          ' _ "${PKG_WORK}" "${SRC_WORK}"
+          ' _ "${PKG_WORK}" "${PKG_REPO}"
 
       - name: 4. Sign Package with GPG
         env:
