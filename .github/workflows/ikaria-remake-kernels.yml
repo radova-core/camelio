@@ -55,10 +55,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          su - builder -c "
+          su - builder -c '
 
-            packer_dirs = $1
-            packer_work = $2
+            packer_dirs = "$1"
+            packer_work = "$2"
 
             test -f "${packer_dirs}/main.cfg"
             test -f "${packer_work}/secs.cfg"
@@ -75,7 +75,7 @@ jobs:
 
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/main.cfg" makepkg -s --noconfirm
 
-          " _ "${PKG_DIRS}" "${PKG_WORK}"
+          ' _ "${PKG_WORK}" "${SRC_WORK}"
 
       - name: 4. Sign Package with GPG
         env:
