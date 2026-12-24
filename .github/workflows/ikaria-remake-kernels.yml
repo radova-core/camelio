@@ -77,11 +77,11 @@ jobs:
             cp "${packer_repo}/main.cfg" "${packer_work}/customization.cfg"
             cp "${packer_repo}/secs.cfg" "${packer_work}/secs.myfrag"
 
-            echo "#--[3.5] apply local patch file"
-            cd "${packer_work}"
 
             # Remove tkg watermark a linux-tkg-config/prepare
             # tested version
+            echo "#--[3.5] apply local patch file"
+            cd "${packer_work}"
             if [[ -f "linux-tkg-config/prepare" ]]; then
               sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
               sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
@@ -95,20 +95,10 @@ jobs:
             grep -n 'tkg-' linux-tkg-config/prepare || true
 
             echo "#--[3.6] compile linux radova ikaria kernel"
-            jobs="$(nproc)"
-            export MAKEFLAGS="-j${jobs}"
-            export ZSTD_NBTHREADS="${jobs}"
-   
-            set +e
-            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
-              yes '' | makepkg -s --noconfirm 2>&1 | tee /tmp/makepkg.log
-            rc=${PIPESTATUS[0]}
-            set -e
 
-            if [[ "$rc" -ne 0 ]]; then
-              tail -n 80 /tmp/makepkg.log
-              exit "$rc"
-            fi
+            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
+              yes '' | makepkg -s --noconfirm 2>&1 
+            
           EOF
 
       - name: 4. Sign Package with GPG
