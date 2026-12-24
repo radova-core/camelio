@@ -42,7 +42,7 @@ jobs:
 
           echo "#--[2.3] prepare directory"
           rm -rf "${PKG_WORK}" 
-          cp -fr "${PKG_REPO}" "${PKG_WORK}" 
+          cp -fr "${GITHUB_WORKSPACE}/${PKG_REPO}" "${PKG_WORK}" 
 
           echo "#--[2.4] create builder user"
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
