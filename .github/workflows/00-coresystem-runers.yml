@@ -1,4 +1,4 @@
-name: 00 - Systems Runers Cleaners
+name: 00 - Systems Actions Cleaning
 
 on:
   # Bisa dijalankan manual lewat tombol di GitHub
@@ -23,3 +23,16 @@ jobs:
           retain_days: 0
           # Jumlah minimal run yang disisakan per workflow (ubah ke 0 jika ingin bersih total)
           keep_minimum_runs: 0
+
+      - name: Delete all artifacts
+        env:
+          GH_TOKEN: ${{ secrets.REPO_KEYS }}
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/actions/artifacts" --jq '.artifacts[].id' \
+            | xargs -r -I {} gh api -X DELETE "repos/${{ github.repository }}/actions/artifacts/{}"
+
+      - name: Delete all caches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh cache delete --all --succeed-on-no-caches --repo "${{ github.repository }}"
