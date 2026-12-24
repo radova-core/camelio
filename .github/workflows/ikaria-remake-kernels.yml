@@ -57,8 +57,6 @@ jobs:
           : "${PKG_WORK:?PKG_WORK is required}"
           : "${PKG_REPO:?PKG_REPO is required}"
 
-          ls "$GITHUB_WORKSPACE/${PKG_REPO}"
-
           su - builder -c '
             set -euo pipefail
 
@@ -110,7 +108,7 @@ jobs:
               tail -n 80 /tmp/makepkg.log
               exit "$rc"
             fi
-          ' _ "${PKG_WORK}" "$GITHUB_WORKSPACE/${PKG_REPO}"
+          ' _ "${PKG_WORK}" "${PKG_REPO}"
 
       - name: 4. Sign Package with GPG
         env:
