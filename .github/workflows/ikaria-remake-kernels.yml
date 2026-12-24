@@ -98,7 +98,15 @@ jobs:
             ls -la localversion* 2>/dev/null || true
             head -n 20 localversion* 2>/dev/null || true
 
+            # Cegah setlocalversion menyisipkan -dirty saat prepare()/build() kernel
+            if [[ -f "linux-tkg-config/prepare" ]]; then
+              sed -i 's/scripts\/setlocalversion --save-scmversion/scripts\/setlocalversion --save-scmversion; sed -i "s\/-dirty\/\/g" scripts\/setlocalversion/g' linux-tkg-config/prepare || true
+            fi
+
             echo "#--[3.6] compile linux radova ikaria kernel"
+
+            # Bersihkan -dirty pada source tree yang sudah ada (jika rerun)
+            find "${packer_work}/src" -path '*/scripts/setlocalversion' -exec sed -i 's/echo "-dirty"//g; s/-dirty//g' {} + 2>/dev/null || true
 
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
               yes '' | makepkg -s --noconfirm 2>&1 
