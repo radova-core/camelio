@@ -1,4 +1,4 @@
-name: 02 - Official Kernel Deployments
+name: 02 - Kernel Official Deployments
 
 on:
   push:
