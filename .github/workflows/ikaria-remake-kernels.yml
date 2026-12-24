@@ -53,12 +53,15 @@ jobs:
       - name: 3. Build Package Manual
         run: |
 
-          su - builder -c '
+          repo_dir="${GITHUB_WORKSPACE}/${PKG_REPO}"
+          work_dir="${PKG_WORK}"
+
+          su - builder -s /bin/bash - <<EOF
             set -euo pipefail
 
             echo "#--[3.1] declare working repository"
-            packer_work="$1"
-            packer_repo="$2"
+            packer_work="${work_dir}"
+            packer_repo="${repo_dir}"
 
             ls "${packer_repo}"
             ls "${packer_work}"
@@ -104,7 +107,7 @@ jobs:
               tail -n 80 /tmp/makepkg.log
               exit "$rc"
             fi
-          ' "${PKG_WORK}" "${GITHUB_WORKSPACE}/${PKG_REPO}"
+          EOF
 
       - name: 4. Sign Package with GPG
         env:
