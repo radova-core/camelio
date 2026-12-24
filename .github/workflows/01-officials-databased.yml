@@ -1,4 +1,4 @@
-name: 00 - Official Database Updating
+name: 01 - Official Database Updating
 
 on:
   schedule:
