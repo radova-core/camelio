@@ -1,4 +1,4 @@
-name: Ikaria Builds Linux Kernel
+name: Ikaria Builds Linux Kernel Lama Sekali
 
 on:
   push:
@@ -41,7 +41,8 @@ jobs:
           echo "#--[2.2] install dev packages" 
           pacman-key --init
           pacman-key --populate archlinux
-          pacman -Syu --noconfirm base-devel pacman-contrib git github-cli gnupg ca-certificates bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
+          base-devel pacman-contrib git github-cli gnupg ca-certificates \
+            bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
 
           echo "#--[2.3] prepare directory"
           rm -rf "${PKG_WORK}" "${SRC_WORK}"
@@ -59,27 +60,17 @@ jobs:
           echo "#--[3.1] Check configuration file"
           test -f "${PKG_DIRS}/main.cfg"
           test -f "${PKG_DIRS}/secs.frag"
+          test -f "${PKG_DIRS}/name.sh"
 
-          echo "#--[3.2] Install configuration file"
+          echo "#--[3.2] Install configuration files"
           install -d -m 755 -o builder -g builder "${PKG_WORK}"
-          install -m 755 -o builder -g builder "$PKG_DIRS/name.sh"  "${PKG_WORK}/name.sh"
-          install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg" "${PKG_WORK}/main.cfg"
+          install -m 755 -o builder -g builder "$PKG_DIRS/name.sh"   "${PKG_WORK}/name.sh"
+          install -m 644 -o builder -g builder "$PKG_DIRS/main.cfg"  "${PKG_WORK}/main.cfg"
+          install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${PKG_WORK}/secs.frag"
           
 
           echo "#--[3.3] Clone Repository Source"
-          su - builder -c '
-            set -euo pipefail
-            builds_dir="$1"
-            source_dir="$2"
-            git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git /tmp/linux-tkg-src
-            cp -a /tmp/linux-tkg-src/. "${source_dir}"
-            rm -rf /tmp/linux-tkg-src
-          ' _ "${PKG_WORK}" "${SRC_WORK}"
-
-          echo "#--[3.4] Security Patching Fragment"
-          #install -m 644 -o builder -g builder "$PKG_DIRS/secs.frag" "${PKG_WORK}/"secs.myfrag
-
-          echo "#--[3.5] Kernel Compiling Process"
+          echo "#--[3.5] Kernel Compiling Process ($(date -u +%H:%M:%S))"
           su - builder -c '
             set -euo pipefail
             builds_dir="$1"
@@ -88,18 +79,24 @@ jobs:
 
             cp -f "${builds_dir}/main.cfg" "${source_dir}/customization.cfg"
 
+            jobs="$(nproc)"
+            export MAKEFLAGS="-j${jobs}"
+            export ZSTD_NBTHREADS="${jobs}"
+
+            # Siapkan sumber kernel dulu agar name.sh bisa menempel sebelum kompilasi penuh
+            makepkg -o --noconfirm
+            "${builds_dir}/name.sh" "${source_dir}" "linux-radova-ikaria"
+
             set +e
             PKGDEST="${builds_dir}" _EXT_CONFIG_PATH="${builds_dir}/main.cfg" \
-              makepkg -s --noconfirm 2>&1 | tee /tmp/makepkg.log
+              makepkg -se --noconfirm 2>&1 | tee /tmp/makepkg.log
             rc=${PIPESTATUS[0]}
             set -e
 
             if [[ "$rc" -ne 0 ]]; then
-              tail -n 50 /tmp/makepkg.log
+              tail -n 80 /tmp/makepkg.log
               exit "$rc"
             fi
-
-            "${builds_dir}/name.sh" "${source_dir}" "linux-radova-ikaria"
           ' _ "${PKG_WORK}" "${SRC_WORK}"
           
 
@@ -132,21 +129,15 @@ jobs:
             exit 1
           fi
 
-          PKG_FILE=$(ls -t "${pkgs[@]}" | head -n1)
-          PKG_NAME=$(basename "$PKG_FILE")
-          SIG_FILE="${PKG_FILE}.sig"
-          rm -f "${SIG_FILE}"
-
-          gpg --batch --yes --pinentry-mode loopback \
-            --passphrase "$GPG_PASS" \
-            --default-key "$GPG_UNIQ" \
-            --detach-sign --no-armor -o "$SIG_FILE" "$PKG_FILE"
-
-          {
-            echo "PKG_FILE=$PKG_FILE"
-            echo "PKG_NAME=$PKG_NAME"
-            echo "SIG_FILE=$SIG_FILE"
-          } >> "$GITHUB_ENV"
+          for pkg_file in "${pkgs[@]}"; do
+            sig_file="${pkg_file}.sig"
+            rm -f "${sig_file}"
+            echo "Signing: $(basename "$pkg_file")"
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "$GPG_PASS" \
+              --default-key "$GPG_UNIQ" \
+              --detach-sign --no-armor -o "$sig_file" "$pkg_file"
+          done
 
       - name: 5. Upload Into Repo Release
         env:
@@ -159,7 +150,18 @@ jobs:
               --title "IKARIA" \
               --notes "Ikaria Chapter Packages Repository"
 
-          gh release upload "$REL_TAGS" "$PKG_FILE" "$SIG_FILE" \
+          shopt -s nullglob
+          assets=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            assets+=( "$f" )
+          done
+
+          if (( ${#assets[@]} == 0 )); then
+            echo "::error::Tidak ada artefak paket atau signature untuk di-upload di ${PKG_WORK}"
+            exit 1
+          fi
+
+          gh release upload "$REL_TAGS" "${assets[@]}" \
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
 
@@ -190,12 +192,21 @@ jobs:
 
           mkdir -p "$PAGE_DIR/ikaria"
           cp "$PAGE_DIR/ikaria"/ikaria.* "$DTBS_DIR/" 2>/dev/null || true
-          cp "$PKG_FILE" "$SIG_FILE" "$DTBS_DIR/"
+
+          shopt -s nullglob
+          pkg_names=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            [[ "$f" == *.sig ]] && continue
+            cp "$f" "${f}.sig" "$DTBS_DIR/"
+            pkg_names+=( "$(basename "$f")" )
+          done
 
           pushd "$DTBS_DIR" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
-          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "$PKG_NAME"
-          rm -f "$PKG_NAME" "${PKG_NAME}.sig"
+          GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$DBS_NAME" "${pkg_names[@]}"
+          for name in "${pkg_names[@]}"; do
+            rm -f "$name" "${name}.sig"
+          done
           popd >/dev/null
 
           rm -f "$PAGE_DIR/ikaria"/ikaria.*
@@ -208,6 +219,6 @@ jobs:
           if git -C "$PAGE_DIR" diff --cached --quiet; then
             echo "Nothing change at ikaria database"
           else
-            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${PKG_NAME}"
+            git -C "$PAGE_DIR" commit -m "radova chapter ikaria: update db for ${pkg_names[*]}"
             git -C "$PAGE_DIR" push origin "$GIT_BRAN"
           fi
