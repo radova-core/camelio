@@ -1,3 +1,7 @@
+#-----------------------------------
+# LINUX RADOVA CHAPTER IKARIA
+#-----------------------------------
+
 # default arch groups
 # groups first, because we have user/group id mismatch on ftp and mail
 g root 0 - -
