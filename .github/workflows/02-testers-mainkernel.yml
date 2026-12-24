@@ -26,7 +26,6 @@ jobs:
       GPG_HOME: /home/builder/gpgkey
       
     steps:
-
       - name: 2. Preparing Builder System
         run: |
           set -euo pipefail
@@ -49,14 +48,19 @@ jobs:
           chown -R builder:builder "$GITHUB_WORKSPACE" /home/builder/kernel
 
       - name: 3. Build Package Manual
+        shell: bash -euo pipefail
         run: |
+          # Prep target directory as root first
+          rm -rf "${PKG_WORK}" 2>/dev/null || find "${PKG_WORK}" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
+          mkdir -p "${PKG_WORK}"
+          chown -R builder:builder "${PKG_WORK}"
+
           cat <<'INNER_EOF' > /tmp/build-kernel.sh
           set -euo pipefail
 
           packer_work="${PKG_WORK:-/home/builder/kernel}"
 
           echo "#--[3.3] cloning resource upstream"
-          rm -rf "${packer_work}"
           git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
 
           cat <<'CFG_EOF' > "${packer_work}/radova.cfg"
@@ -107,7 +111,7 @@ jobs:
 
           chown builder:builder /tmp/build-kernel.sh
           chmod +x /tmp/build-kernel.sh
-          su - builder -s /bin/bash -c "PKG_WORK='${PKG_WORK}' /tmp/build-kernel.sh"
+          su - builder -s /bin/bash -c "export PKG_WORK='${PKG_WORK}'; /tmp/build-kernel.sh"
           
 
       - name: 4. Sign Package with GPG
