@@ -53,12 +53,6 @@ jobs:
       - name: 3. Build Package Manual
         run: |
 
-          : "${PKG_WORK:?PKG_WORK is required}"
-          : "${PKG_REPO:?PKG_REPO is required}"
-          test -d "${PKG_REPO}"
-
-          install -d -m 755 -o builder -g builder "${PKG_WORK}"
-
           su - builder -c '
             set -euo pipefail
 
@@ -110,7 +104,7 @@ jobs:
               tail -n 80 /tmp/makepkg.log
               exit "$rc"
             fi
-          ' _ "${PKG_WORK}" "${PKG_REPO}"
+          ' "${PKG_WORK}" "${PKG_REPO}"
 
       - name: 4. Sign Package with GPG
         env:
