@@ -9,8 +9,19 @@ on:
         required: true
         default: 'hyprland'
         options:
+          - fastfetch
+          - filesystem
+          - fiewalld
+          - greetd
           - hyprland
+          - luciole
+          - networkmanager
+          - niri
+          - noctalia
+          - noctalia-greeter
           - openssh
+          - plymouth
+          - zsh
 
 permissions:
   contents: read
