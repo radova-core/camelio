@@ -43,11 +43,13 @@ jobs:
           echo "#--[2.3] create builder user"
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${PKG_REPO}"
 
           echo "#--[2.4] prepare directory"
           rm -rf "${PKG_WORK}" 
           cp -fr "${GITHUB_WORKSPACE}/${PKG_REPO}" "${PKG_WORK}" 
+
+          echo "#--[2.5] grant user access"
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_REPO}" "${PKG_WORK}"
 
       - name: 3. Build Package Normal
         run: |
