@@ -22,11 +22,10 @@ jobs:
       GIT_BRAN: main
       REL_TAGS: 'ikaria'
       PKG_REPO: rebuild/kernels
-      DBS_NAME: ikaria.db.tar.zst
       PKG_WORK: /tmp/builds-dir
-      SRC_WORK: /tmp/source-dir
       GPG_HOME: /tmp/gpgkey-dir
-
+      DBS_NAME: ikaria.db.tar.zst
+      
     steps:
       - name: 1. Checkout source repo
         uses: actions/checkout@v4
@@ -43,13 +42,13 @@ jobs:
           pacman -S --noconfirm git github-cli bc cpio gettext initramfs libelf pahole perl python tar xz zstd schedtool
 
           echo "#--[2.3] prepare directory"
-          rm -rf "${PKG_WORK}" "${SRC_WORK}"
-          mkdir -p "${PKG_WORK}" "${SRC_WORK}"
+          rm -rf "${PKG_WORK}" 
+          mkdir -p "${PKG_WORK}" 
 
           echo "#--[2.4] create builder user"
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${SRC_WORK}" "${PKG_REPO}"
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${PKG_REPO}"
 
       - name: 3. Build Package Manual
         run: |
@@ -107,7 +106,7 @@ jobs:
 
           if (( ${#pkgs[@]} == 0 )); then
             echo "::error::Tidak ada file paket *.pkg.tar.* di ${PKG_WORK}"
-            ls -la "${PKG_WORK}" "${SRC_WORK}" || true
+            ls -la "${PKG_WORK}" || true
             exit 1
           fi
 
