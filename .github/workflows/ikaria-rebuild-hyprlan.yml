@@ -55,6 +55,8 @@ jobs:
 
           export packer_repo="${GITHUB_WORKSPACE}/${PKG_REPO}"
 
+          ls "{$packer_repo}""
+
           su - builder -s /bin/bash - <<EOF
             set -euo pipefail
             cd "${packer_repo}"
