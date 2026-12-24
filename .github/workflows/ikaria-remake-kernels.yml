@@ -58,22 +58,28 @@ jobs:
           su - builder -c '
             set -euo pipefail
 
+            echo "#--[3.1] declara working repository"
             packer_dirs="$1"
             packer_work="$2"
 
+            echo "#--[3.2] testing configuration file"
             test -f "${packer_dirs}/main.cfg"
-            test -f "${packer_work}/secs.cfg"
+            test -f "${packer_dirs}/secs.cfg"
 
+            echo "#--[3.3] cloning resource upstream"
             git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
 
+            echo "#--[3.4] prepare kernel cofiguration"
             cp "${packer_dirs}/main.cfg" "${packer_work}/customization.cfg"
             cp "${packer_dirs}/secs.cfg" "${packer_work}/secs.myfrag"
 
             cd "${packer_work}/"
 
+            echo "#--[3.5] rename kernel release cofiguration"
             sed -i 's/-tkg-\${_custom_pkgbase#linux-}/-radova-ikaria/g' linux-tkg-config/prepare
             sed -i 's/-tkg-/-radova-ikaria-/g' linux-tkg-config/prepare
 
+            echo "#--[3.5] compile linux radova ikaria kernel"
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" makepkg -s --noconfirm
 
           ' _ "${PKG_WORK}" "${SRC_WORK}"
