@@ -54,6 +54,9 @@ jobs:
         run: |
           set -euo pipefail
 
+          : "${PKG_WORK:?PKG_WORK is required}"
+          : "${PKG_REPO:?PKG_REPO is required}"
+
           ls "$GITHUB_WORKSPACE/${PKG_REPO}"
 
           su - builder -c '
