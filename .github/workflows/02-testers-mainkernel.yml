@@ -22,8 +22,8 @@ jobs:
       GIT_BRAN: main
       REL_TAGS: ikaria
       PKG_REPO: rebuild/kernels
-      PKG_WORK: /home/builder/builds-dir
-      GPG_HOME: /home/builder/gpgkey-dir
+      PKG_WORK: /home/builder/kernel
+      GPG_HOME: /home/builder/gpgkey
       
     steps:
 
@@ -45,15 +45,13 @@ jobs:
           echo "#--[2.4] create builder user"
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${PKG_REPO}"
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}"
 
       - name: 3. Build Package Manual
         run: |
           set -euo pipefail
 
-          # export path variable, without this variable build process may fail
-          export packer_work="${PKG_WORK}"
-
+  
           su - builder -s /bin/bash -c '
             set -euo pipefail
 
