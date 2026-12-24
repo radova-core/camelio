@@ -56,7 +56,7 @@ jobs:
           # export path variable, without this variable build process may fail
           export packer_work="${PKG_WORK}"
 
-          su - builder -c "
+          su - builder -s /bin/bash -c '
             set -euo pipefail
 
             packer_work="${PKG_WORK}"
@@ -112,7 +112,7 @@ jobs:
 
             # Execute unattended package build using default interactive prompts
             yes '' | _EXT_CONFIG_PATH="${packer_work}/radova.cfg" makepkg -s --noconfirm
-          "
+          '
           
 
       - name: 4. Sign Package with GPG
