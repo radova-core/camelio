@@ -73,7 +73,7 @@ jobs:
 
             echo "#--[3.4] prepare kernel cofiguration"
             cp "${packer_repo}/main.cfg" "${packer_work}/customization.cfg"
-            cp "${packer_repo}/secs.cfg" "${packer_work}/secs.myfrag"
+            #cp "${packer_repo}/secs.cfg" "${packer_work}/secs.myfrag"
 
 
             echo "#--[3.5] apply local patch file"
