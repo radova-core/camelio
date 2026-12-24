@@ -52,7 +52,7 @@ jobs:
             git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git /home/builder/kernel
 
             # Generate external build configuration for Linux Radova (BORE scheduler, Zen 1 target)
-            cat << 'EOF' > /home/builder/radova.cfg
+            cat << 'EOF' > /home/builder/kernel/radova.cfg
           _distro=\"Arch\"
           _custom_pkgbase=\"linux-radova\"
           _cpusched=\"bore\"
@@ -67,7 +67,7 @@ jobs:
           EOF
 
             # Apply CIS Benchmark kernel configuration fragment to disable legacy filesystems and attack surfaces
-            cat << 'EOF' > /home/builder/linux-tkg/cis.myfrag
+            cat << 'EOF' > /home/builder/kernel/cis.myfrag
           CONFIG_CRAMFS=n
           CONFIG_VXFS_FS=n
           CONFIG_JFFS2_FS=n
@@ -88,7 +88,7 @@ jobs:
           su - builder -c "
             cd /home/builder/kernel
             # Execute unattended package build using default interactive prompts
-            yes '' | _EXT_CONFIG_PATH=/home/builder/radova.cfg makepkg -s --noconfirm
+            yes '' | _EXT_CONFIG_PATH=/home/builder/kernel/radova.cfg makepkg -s --noconfirm
           "
           
 
