@@ -47,6 +47,8 @@ depends=(
     'tomlplusplus'
     'wayland'
     'gpu-screen-recorder'
+    'mpv'
+    'python'
 )
 
 makedepends=(
@@ -66,6 +68,7 @@ optdepends=(
     "ddcutil: monitor brightness control"
     "power-profiles-daemon: power profile management"
     "upower: battery and power device integration"
+    "ffmpeg: metadata tag dan cover art di Flexa"
 )
 
 _configs=(
@@ -84,10 +87,12 @@ _wallpaper=(
 )
 
 _plugins_ref="${NOCTALIA_PLUGINS_REF:-}"
+_community_ref="${NOCTALIA_COMMUNITY_REF:-#commit=2aa247e8fcfee57e520048e02eca3e33dfebfe67}"
 
 source=(
     "git+${url}.git#tag=v${pkgver}?signed"
     "official-plugins::git+https://github.com/noctalia-dev/official-plugins.git${_plugins_ref}"
+    "community-plugins::git+https://github.com/noctalia-dev/community-plugins.git${_community_ref}"
     'setup_wizard_panel.cpp'
     'setup_wizard_panel.h'
     'noctalia.svg'
@@ -99,16 +104,17 @@ source=(
 
 sha256sums=('8d637d4e053f56fc20a5373b219bf11006740b6b55fbeb85874fc69a41ede956'
             'SKIP'
+            'c9d590b619928f20cb913ea69de160b5c24c05b150066828fbb799d0e0142517'
             '7f4c094b2a59cf32dcf6db369f3c15050778004a209a8b5c44b0c6fdfecd1b49'
             'a172135698a823f4a7e5a35747dfdc68802946745e7a799c1362f83f6af67f09'
             'a5165b8caf93c45b1af1a8f3178e43ac1d3f78131e3dc370b1b7f128f33bf93a'
             'ba02f0f301daa461f6ab8f3a5dd17a16d294717493948f5443a828b1b815b3a8'
             '09bf12bba1bb3d851925b5e39d04308835445fc647c54c0b0d3efd09b77fc4e2'
             '29b98934f4f67253971fa4de4cdf9c49cbebe689af89d279ca9bdfb83fbad183'
-            '4efe90335d876c88ff422eb55ff9691aa49b06777de9519c939b3bd70231583a'
+            'efc7282d37a4a5427b9cef81ca7e0ef326c3726e427937f923569c6765537bbc'
             '1313df475a5a2fcc599aece215e555daa4fb037a4f5b84af2f1f995c7f1b24b5'
             '876ead5691bc9a8d8db77f6fdf90f10d5b1dc42484b4c6a5aac52a509fdb08f1'
-            '650216f85ac6c44d48e843cdaa5d334ec430d813f65d31984f93d80d5b071693'
+            '583b09f7e1a6157b665057ac53a84348e4acaf40293589602aac5547b9fc7161'
             '5004520267ac7e7dea85a614276d946ff86aeaa7c20346f1114a3c76942d15a7'
             '1a1988433af6f7de77eafd219e0f6d010ac09017c369876807427f0b158205a6'
             '9c7a2e6ec2d811152651bd70095c05ce14aeb7de8fc429813c1b870ad9a0fd74'
@@ -213,6 +219,15 @@ package() {
             "${pkgdir}/usr/share/radova/plugins/"
     else
         error "plugin not found"
+        return 1
+    fi
+
+    if [[ -d "${srcdir}/community-plugins/flexa" ]]; then
+        cp -r --no-preserve=ownership \
+            "${srcdir}/community-plugins/flexa" \
+            "${pkgdir}/usr/share/radova/plugins/"
+    else
+        error "plugin flexa not found"
         return 1
     fi
 
