@@ -22,8 +22,8 @@ jobs:
       GIT_BRAN: main
       REL_TAGS: ikaria
       PKG_REPO: rebuild/hyprland
-      PKG_WORK: /home/builder/builds-dir
-      GPG_HOME: /home/builder/gpgkey-dir
+      PKG_WORK: /home/builder/worker
+      GPG_HOME: /home/builder/gpgkey
 
     steps:
       - name: 1. Checkout source repo
@@ -47,7 +47,7 @@ jobs:
           echo "#--[2.4] prepare directory"
           rm -rf "${PKG_WORK}" 
           ls -la "${GITHUB_WORKSPACE}/${PKG_REPO}"
-          cp -fr "${GITHUB_WORKSPACE}/${PKG_REPO}" "${PKG_WORK}" 
+          mv -f  "${GITHUB_WORKSPACE}/${PKG_REPO}" "${PKG_WORK}" 
           ls -la "${PKG_WORK}"
 
           echo "#--[2.5] grant user access"
