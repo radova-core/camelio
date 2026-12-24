@@ -1,3 +1,7 @@
+#-----------------------------------
+# LINUX RADOVA CHAPTER IKARIA
+#-----------------------------------
+
 # /etc/profile
 
 # Append "$1" to $PATH when not already in.

@@ -1,3 +1,7 @@
+#-----------------------------------
+# LINUX RADOVA CHAPTER IKARIA
+#-----------------------------------
+
 # Raise inotify resource limits
 # https://bugs.archlinux.org/task/47830
 fs.inotify.max_user_instances = 1024
