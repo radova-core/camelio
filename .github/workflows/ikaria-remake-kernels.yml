@@ -73,7 +73,7 @@ jobs:
             sed -i 's/-tkg-\${_custom_pkgbase#linux-}/-radova-ikaria/g' linux-tkg-config/prepare
             sed -i 's/-tkg-/-radova-ikaria-/g' linux-tkg-config/prepare
 
-            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/main.cfg" makepkg -s --noconfirm
+            PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" makepkg -s --noconfirm
 
           ' _ "${PKG_WORK}" "${SRC_WORK}"
 
