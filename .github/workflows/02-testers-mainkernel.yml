@@ -52,11 +52,11 @@ jobs:
       - name: 3. Build Package Manual
         run: |
           set -euo pipefail
-          
+
           # export path variable, without this variable build process may fail
           export packer_work="${PKG_WORK}"
 
-          su - builder -s /bin/bash - <<EOF
+          su - builder -c "
             set -euo pipefail
 
             echo "#--[3.3] cloning resource upstream"
@@ -110,8 +110,8 @@ jobs:
 
             # Execute unattended package build using default interactive prompts
             yes '' | _EXT_CONFIG_PATH="${packer_work}/radova.cfg" makepkg -s --noconfirm
-
-          EOF
+          "
+          
 
       - name: 4. Sign Package with GPG
         env:
