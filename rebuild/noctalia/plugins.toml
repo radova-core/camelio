@@ -1,6 +1,7 @@
 [plugins]
 enabled = [
-    "noctalia/screen_recorder"
+    "noctalia/screen_recorder",
+    "nirikshak01/flexa"
 ]
 
 auto_update = "none"

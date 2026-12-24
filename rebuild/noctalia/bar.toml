@@ -58,6 +58,7 @@ start = ["launcher", "workspaces", "active_window"]
 center = ["clock", ]
 end = [
   "noctalia/screen_recorder:recorder",
+  "nirikshak01/flexa:bar",
   "system_monitor",
   "clipboard",
   "notifications",
