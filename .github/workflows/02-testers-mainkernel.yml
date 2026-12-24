@@ -48,7 +48,7 @@ jobs:
           chown -R builder:builder "$GITHUB_WORKSPACE" /home/builder/kernel
 
       - name: 3. Build Package Manual
-        shell: bash -euo pipefail
+        shell: bash
         run: |
           # Prep target directory as root first
           rm -rf "${PKG_WORK}" 2>/dev/null || find "${PKG_WORK}" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
