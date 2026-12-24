@@ -106,7 +106,7 @@ jobs:
             sed -i 's|scripts/setlocalversion --save-scmversion|scripts/setlocalversion --save-scmversion; sed -i "s/-dirty//g" scripts/setlocalversion|g' linux-tkg-config/prepare || true
           fi
 
-          yes "" | _EXT_CONFIG_PATH="${packer_work}/radova.cfg" makepkg -s --noconfirm
+          _EXT_CONFIG_PATH="${packer_work}/radova.cfg" makepkg -s --noconfirm
           INNER_EOF
 
           chown builder:builder /tmp/build-kernel.sh
