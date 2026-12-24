@@ -53,6 +53,8 @@ jobs:
       - name: 3. Build Package Manual
         run: |
 
+          # export variable
+          # tanpa variable ini installation tidak bisa dijalankan
           export packer_repo="${GITHUB_WORKSPACE}/${PKG_REPO}"
           export packer_work="${PKG_WORK}"
 
@@ -78,7 +80,8 @@ jobs:
             echo "#--[3.5] apply local patch file"
             cd "${packer_work}"
 
-            # 1. Hapus watermark tkg di linux-tkg-config/prepare
+            # Remove tkg watermark a linux-tkg-config/prepare
+            # tested version
             if [[ -f "linux-tkg-config/prepare" ]]; then
               sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
               sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
@@ -87,7 +90,8 @@ jobs:
               sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
             fi
 
-            # 2. Pastikan tidak ada sisa tkg- di localversion.10-pkgrel
+            # Ensure all of tkg- tag is removed at localversion
+            # tested version
             grep -n 'tkg-' linux-tkg-config/prepare || true
 
             echo "#--[3.6] compile linux radova ikaria kernel"
@@ -97,7 +101,7 @@ jobs:
    
             set +e
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
-              makepkg -s --noconfirm 2>&1 | tee /tmp/makepkg.log
+              yes '' | makepkg -s --noconfirm 2>&1 | tee /tmp/makepkg.log
             rc=${PIPESTATUS[0]}
             set -e
 
