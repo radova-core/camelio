@@ -113,7 +113,6 @@ jobs:
             # verify secs.myfrag Kconfig | testing version
             grep -E '^(# )?CONFIG_(DEFAULT_HOSTNAME|CRAMFS|VXFS_FS|JFFS2_FS|HFS_FS|HFSPLUS_FS|UDF_FS|IP_DCCP|IP_SCTP|RDS|TIPC|FIREWIRE|THUNDERBOLT)[ =]' \
               "${packer_work}/src"/linux-*/.config 2>/dev/null || true
-            
           EOF
 
       - name: 4. Sign Package with GPG

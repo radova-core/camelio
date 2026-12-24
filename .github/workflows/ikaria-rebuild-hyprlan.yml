@@ -33,27 +33,21 @@ jobs:
         run: |
           set -euo pipefail
 
-          #-- reclaim space
+          echo "#--[2.1] reclaim space"
           rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android || true
 
-          #-- install dev packages
-          pacman-key --init
-          pacman-key --populate archlinux
-          pacman -Syu --noconfirm base-devel pacman-contrib git github-cli gnupg ca-certificates
-          
-          #-- directory validation
-          src_pkg_dir="${GITHUB_WORKSPACE}/${PKG_DIRS}"
-          test -f "${src_pkg_dir}/PKGBUILD"
-          
-          #-- prepare directory
-          rm -rf "${PKG_WORK}" "${SRC_WORK}"
-          mkdir -p "${PKG_WORK}" "${SRC_WORK}"
-          cp -a "${src_pkg_dir}/." "${PKG_WORK}/"
+          echo "#--[2.2] install dev packages" 
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm base-devel pacman-contrib git github-cli gnupg ca-certificates
 
-          #-- create builder user
+          echo "#--[2.3] prepare directory"
+          rm -rf "${PKG_WORK}" 
+          mkdir -p "${PKG_WORK}" 
+
+          echo "#--[2.4] create builder user"
           id builder >/dev/null 2>&1 || useradd -m -G wheel builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
-          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${SRC_WORK}"
+          chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}" "${PKG_REPO}"
 
       - name: 3. Build Package Normal
         run: |
