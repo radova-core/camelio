@@ -1,4 +1,4 @@
-name: 10 - Greetd Hyprland
+name: 10 - Autobuild Hyprland
 
 on:
   push:
