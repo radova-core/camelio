@@ -55,7 +55,7 @@ jobs:
           su - builder -s /bin/bash -c '
             set -euo pipefail
 
-            packer_work="${PKG_WORK}"
+            packer_work="/home/builder/kernel"
 
             echo "#--[3.3] cloning resource upstream"
             git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_work}"
