@@ -76,16 +76,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 1. Configure an isolated GPG home directory and enable loopback pinentry
+          echo "#--[4.1] Configure an isolated GPG home directory and enable loopback pinentry"
           export GNUPGHOME="${GPG_HOME}"
           mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
           printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
           gpgconf --kill gpg-agent || true
 
-          # 2. Import the private GPG key in non-interactive batch mode
+          echo "#--[4.2] Import the private GPG key in non-interactive batch mode"
           printf '%s\n' "$GPG_KEYS" | gpg --batch --import
 
-          # 3. Collect all built package archives while skipping existing .sig files
+          echo "#--[4.3] Collect all built package archives while skipping existing .sig files"
           shopt -s nullglob
           pkgs=()
           for f in "${PKG_WORK}"/*.pkg.tar.*; do
@@ -96,13 +96,13 @@ jobs:
           done
           shopt -u nullglob
 
-          # 4. Fail early if no package archives were found
+          echo "#--[4.4] Fail early if no package archives were found"
           if (( ${#pkgs[@]} == 0 )); then
             echo "No *.pkg.tar.* files found in ${PKG_WORK}" >&2
             exit 1
           fi
 
-          # 5. Create a detached binary GPG signature (.sig) for each package
+          echo "#--[4.5] Create a detached binary GPG signature (.sig) for each package"
           assets=()
           for pkg in "${pkgs[@]}"; do
             sig="${pkg}.sig"
@@ -116,16 +116,6 @@ jobs:
             assets+=( "$pkg" "$sig" )
           done
 
-          # 6. Export package paths and the full asset list to GitHub Actions environment
-          {
-            echo "PKG_COUNT=${#pkgs[@]}"
-            echo "PKG_FILE=${pkgs[0]}"
-            echo "PKG_NAME=$(basename "${pkgs[0]}")"
-            echo "SIG_FILE=${pkgs[0]}.sig"
-            echo "PKG_ASSETS<<EOF"
-            printf '%s\n' "${assets[@]}"
-            echo "EOF"
-          } >> "$GITHUB_ENV"
 
       - name: 5. Upload To Package Release
         env:
@@ -136,13 +126,13 @@ jobs:
           title="${REL_TAGS^^}"
           leads="${REL_TAGS^}"
 
-          # Ensure target release exists before uploading package artifacts
+          echo "#--[5.1] Ensure target release exists before uploading package artifacts"
           gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
             gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
               --title "${title}" \
               --notes "${leads} Chapter Packages Repository"
 
-          # Collect all built packages and detached signatures
+          echo "#--[5.2] Collect all built packages and detached signatures"
           shopt -s nullglob
           assets=()
           for f in "${PKG_WORK}"/*.pkg.tar.*; do
@@ -150,13 +140,13 @@ jobs:
           done
           shopt -u nullglob
 
-          # Fail early if no artifacts are available to upload
+          echo "#--[5.3] Fail early if no artifacts are available to upload"
           if (( ${#assets[@]} == 0 )); then
             echo "::error::Tidak ada artefak paket atau signature untuk di-upload di ${PKG_WORK}"
             exit 1
           fi
 
-          # Upload and overwrite matching assets on rerun
+          echo "#--[5.4] Upload and overwrite matching assets on rerun"
           gh release upload "$REL_TAGS" "${assets[@]}" \
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
