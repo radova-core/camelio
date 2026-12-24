@@ -78,12 +78,19 @@ jobs:
             cp "${packer_repo}/secs.cfg" "${packer_work}/secs.myfrag"
 
             echo "#--[3.5] apply local patch file"
-            cd "${packer_work}/"
-            if [[ -f "${packer_repo}/localversion.patch" ]]; then
-              git apply --check "${packer_repo}/localversion.patch" 2>/dev/null \
-                && git apply "${packer_repo}/localversion.patch" \
-                || patch -p1 --forward --batch < "${packer_repo}/localversion.patch"
+            cd "${packer_work}"
+
+            # 1. Hapus watermark tkg di linux-tkg-config/prepare
+            if [[ -f "linux-tkg-config/prepare" ]]; then
+              sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
+              sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
+              sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
+              sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
+              sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
             fi
+
+            # 2. Pastikan tidak ada sisa tkg- di localversion.10-pkgrel
+            grep -n 'tkg-' linux-tkg-config/prepare || true
 
             echo "#--[3.6] compile linux radova ikaria kernel"
             jobs="$(nproc)"
