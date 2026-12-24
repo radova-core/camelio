@@ -136,8 +136,6 @@ jobs:
         run: |
           set -euo pipefail
 
-         
-
           echo "#--[6.1] define database environment"
           export GNUPGHOME="${GPG_HOME}"
           PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
@@ -149,11 +147,13 @@ jobs:
           echo "DTBS DIRS : ${DTBS_DIR}"
           echo "DTBS NAME : ${NAME_DBS}"
 
+
           echo "#--[6.2] grant access to page directory"
           if [ -e "$PAGE_DIR" ]; then
             chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
             rm -rf "$PAGE_DIR"
           fi
+
 
           echo "#--[6.2] clean oprhan database directory"
           rm -rf "$DTBS_DIR"
@@ -165,9 +165,11 @@ jobs:
             "https://x-access-token:${GH_TOKEN}@github.com/${GIT_USER}/${GIT_REPO}.git" \
             "$PAGE_DIR"
 
+
           echo "#--[6.4] copy new database data"
           mkdir -p "$PAGE_DIR/${REL_TAGS}"
           cp "$PAGE_DIR/${REL_TAGS}/${REL_TAGS}".* "$DTBS_DIR/" 2>/dev/null || true
+
 
           echo "#--[6.5] populate building package"
           shopt -s nullglob
@@ -178,6 +180,7 @@ jobs:
             pkg_names+=( "$(basename "$f")" )
           done
 
+
           echo "#--[6.6] signing database using pgp"
           pushd "$DTBS_DIR" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
@@ -187,15 +190,18 @@ jobs:
           done
           popd >/dev/null
 
+
           echo "#--[6.7] remove working directory"
           rm -f "$PAGE_DIR/${REL_TAGS}"/${REL_TAGS}.*
           cp "$DTBS_DIR"/${REL_TAGS}.* "$PAGE_DIR/${REL_TAGS}/"
+
 
           echo "#--[6.8] prepare update database"
           git -C "$PAGE_DIR" config user.name "almuhdilkarim"
           git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
           git -C "$PAGE_DIR" add "${REL_TAGS}/"
 
+          
           echo "#--[6.8] update repository database"
           if git -C "$PAGE_DIR" diff --cached --quiet; then
             echo "Nothing change at ${REL_TAGS} database"
