@@ -1,4 +1,4 @@
-name: 03 - Unstrusted Package Compiler
+name: 03 - Outsider Package Compiler
 
 on:
   workflow_dispatch:
