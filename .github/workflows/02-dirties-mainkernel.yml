@@ -54,7 +54,7 @@ jobs:
             # Generate external build configuration for Linux Radova (BORE scheduler, Zen 1 target)
             cat << 'EOF' > /home/builder/kernel/radova.cfg
           _distro=\"Arch\"
-          _custom_pkgbase=\"linux-radova\"
+          _custom_pkgbase=\"linux-radova-testing\"
           _cpusched=\"bore\"
           _processor_opt=\"generic\"
           _timer_freq=\"500\"
