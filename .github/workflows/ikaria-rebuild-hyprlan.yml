@@ -52,6 +52,7 @@ jobs:
           echo "#--[2.5] grant user access"
           chown -R builder:builder "$GITHUB_WORKSPACE" "${PKG_WORK}"
 
+
       - name: 3. Build Package Normal
         run: |
           set -euo pipefail
@@ -112,8 +113,6 @@ jobs:
               --passphrase "$GPG_PASS" \
               --default-key "$GPG_UNIQ" \
               --detach-sign --no-armor -o "$sig" "$pkg"
-
-            assets+=( "$pkg" "$sig" )
           done
 
 
@@ -164,24 +163,18 @@ jobs:
           PAGE_DIR="${RUNNER_TEMP}/casteral-pages"
           DTBS_DIR="${RUNNER_TEMP}/db-work"
           NAME_DBS="${REL_TAGS}.db.tar.zst"
-
           echo "PGP HOME  : ${GNUPGHOME}"
           echo "REPO PAGE : ${PAGE_DIR}"
           echo "DTBS DIRS : ${DTBS_DIR}"
           echo "DTBS NAME : ${NAME_DBS}"
 
-
-          echo "#--[6.2] grant access to page directory"
+          echo "#--[6.2] clean working directories"
           if [ -e "$PAGE_DIR" ]; then
             chmod -R u+w "$PAGE_DIR" 2>/dev/null || true
             rm -rf "$PAGE_DIR"
           fi
-
-
-          echo "#--[6.2] clean oprhan database directory"
           rm -rf "$DTBS_DIR"
           mkdir -p "$DTBS_DIR"
-
 
           echo "#--[6.3] clone relase repository"
           git clone --branch "$GIT_BRAN" --depth 1 \
@@ -193,18 +186,18 @@ jobs:
           mkdir -p "$PAGE_DIR/${REL_TAGS}"
           cp "$PAGE_DIR/${REL_TAGS}/${REL_TAGS}".* "$DTBS_DIR/" 2>/dev/null || true
 
-
           echo "#--[6.5] populate building package"
           ls -la "${PKG_WORK}";
           shopt -s nullglob
           pkg_names=()
           for f in "${PKG_WORK}"/*.pkg.tar.*; do
             [[ "$f" == *.sig ]] && continue
+            test -s "${f}.sig"
             cp "$f" "${f}.sig" "$DTBS_DIR/"
             pkg_names+=( "$(basename "$f")" )
           done
 
-          echo "#--[6.6] signing database using pgp"
+          echo "#--[6.6] sign and update repository database"
           pushd "$DTBS_DIR" >/dev/null
           echo RELOADAGENT | gpg-connect-agent >/dev/null 2>&1 || true
           GPG_TTY="" repo-add --verify --sign --key "$GPG_UNIQ" "$NAME_DBS" "${pkg_names[@]}"
@@ -214,7 +207,7 @@ jobs:
           popd >/dev/null
 
 
-          echo "#--[6.7] remove working directory"
+          echo "#--[6.7] sync database into repository"
           rm -f "$PAGE_DIR/${REL_TAGS}"/${REL_TAGS}.*
           cp "$DTBS_DIR"/${REL_TAGS}.* "$PAGE_DIR/${REL_TAGS}/"
 
@@ -224,8 +217,6 @@ jobs:
           git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
           git -C "$PAGE_DIR" add "${REL_TAGS}/"
 
-
-          echo "#--[6.8] update repository database"
           if git -C "$PAGE_DIR" diff --cached --quiet; then
             echo "Nothing change at ${REL_TAGS} database"
           else
