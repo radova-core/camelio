@@ -1,4 +1,4 @@
-name: 00 - Upstream Database Updating
+name: 00 - Official Database Updating
 
 on:
   schedule:
