@@ -81,13 +81,13 @@ jobs:
             cd "${packer_work}"
             
             # remove tkg watermark a linux-tkg-config/prepare | testing version
-            if [[ -f "linux-tkg-config/prepare" ]]; then
-              sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
-              sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
-              sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
-              sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
-              sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
-            fi
+            #if [[ -f "linux-tkg-config/prepare" ]]; then
+            #  sed -i '/local _tkg_watermark=""/d' linux-tkg-config/prepare
+            #  sed -i '/_tkg_watermark="tkg-"/d' linux-tkg-config/prepare
+            #  sed -i 's/\${_tkg_watermark}//g' linux-tkg-config/prepare
+            #  sed -i 's/-\$pkgrel-tkg-/-\$pkgrel-/g' linux-tkg-config/prepare
+            #  sed -i 's/-${pkgrel}-tkg-/-${pkgrel}-/g' linux-tkg-config/prepare
+            #fi
 
             # ensure all of tkg- tag is removed at localversion | testing version
             #grep -nE '(_tkg_watermark|localversion|pkgbase|tkg)' PKGBUILD linux-tkg-config/prepare 2>/dev/null || true
