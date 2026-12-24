@@ -1,12 +1,10 @@
-name: Ikaria Rebuild AIDE/HID
+name: 20 Autobuild AIDE/HID
 
 on:
   push:
     branches: [main]
     paths:
       - 'rebuild/aide/**'
-  workflow_dispatch:
-
 
 permissions:
   contents: read
