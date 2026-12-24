@@ -90,25 +90,25 @@ jobs:
             fi
 
             # ensure all of tkg- tag is removed at localversion | testing version
-            grep -nE '(_tkg_watermark|localversion|pkgbase|tkg)' PKGBUILD linux-tkg-config/prepare 2>/dev/null || true
+            #grep -nE '(_tkg_watermark|localversion|pkgbase|tkg)' PKGBUILD linux-tkg-config/prepare 2>/dev/null || true
 
             # check localversion file while created at execute prepare()/makepkg | testing version
-            ls -la localversion* 2>/dev/null || true
-            head -n 20 localversion* 2>/dev/null || true
+            #ls -la localversion* 2>/dev/null || true
+            #head -n 20 localversion* 2>/dev/null || true
 
             # prevent setlocalversion insert -dirty at prepare()/build() runtime | testing version
-            if [[ -f "linux-tkg-config/prepare" ]]; then
-              sed -i 's/scripts\/setlocalversion --save-scmversion/scripts\/setlocalversion --save-scmversion; sed -i "s\/-dirty\/\/g" scripts\/setlocalversion/g' linux-tkg-config/prepare || true
-            fi
+            #if [[ -f "linux-tkg-config/prepare" ]]; then
+            #  sed -i 's/scripts\/setlocalversion --save-scmversion/scripts\/setlocalversion --save-scmversion; sed -i "s\/-dirty\/\/g" scripts\/setlocalversion/g' linux-tkg-config/prepare || true
+            #fi
 
             echo "#--[3.6] compile linux radova ikaria kernel"
 
             # clean -dirty tag at source tree, only when tag exist | testing version
-            find "${packer_work}/src" -path '*/scripts/setlocalversion' -exec sed -i 's/echo "-dirty"//g; s/-dirty//g' {} + 2>/dev/null || true
+            #find "${packer_work}/src" -path '*/scripts/setlocalversion' -exec sed -i 's/echo "-dirty"//g; s/-dirty//g' {} + 2>/dev/null || true
 
             # runing compiling porcess for kernel build
             PKGDEST="${packer_work}" _EXT_CONFIG_PATH="${packer_work}/customization.cfg" \
-              yes '' | makepkg -s --noconfirm 2>&1 
+              yes '' | makepkg -s --noconfirm 
 
             # verify secs.myfrag Kconfig | testing version
             grep -E '^(# )?CONFIG_(DEFAULT_HOSTNAME|CRAMFS|VXFS_FS|JFFS2_FS|HFS_FS|HFSPLUS_FS|UDF_FS|IP_DCCP|IP_SCTP|RDS|TIPC|FIREWIRE|THUNDERBOLT)[ =]' \
