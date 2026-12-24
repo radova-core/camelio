@@ -76,27 +76,55 @@ jobs:
         run: |
           set -euo pipefail
 
+          # 1. Configure an isolated GPG home directory and enable loopback pinentry
           export GNUPGHOME="${GPG_HOME}"
           mkdir -p "${GNUPGHOME}" && chmod 700 "${GNUPGHOME}"
           printf '%s\n' "allow-loopback-pinentry" > "${GNUPGHOME}/gpg-agent.conf"
           gpgconf --kill gpg-agent || true
 
+          # 2. Import the private GPG key in non-interactive batch mode
           printf '%s\n' "$GPG_KEYS" | gpg --batch --import
 
-          PKG_FILE=$(ls -t "${PKG_WORK}"/*.pkg.tar.* | grep -v '\.sig$' | head -n1)
-          PKG_NAME=$(basename "$PKG_FILE")
-          SIG_FILE="${PKG_FILE}.sig"
-          rm -f "${SIG_FILE}"
+          # 3. Collect all built package archives while skipping existing .sig files
+          shopt -s nullglob
+          pkgs=()
+          for f in "${PKG_WORK}"/*.pkg.tar.*; do
+            case "$f" in
+              *.sig) continue ;;
+            esac
+            pkgs+=( "$f" )
+          done
+          shopt -u nullglob
 
-          gpg --batch --yes --pinentry-mode loopback \
-            --passphrase "$GPG_PASS" \
-            --default-key "$GPG_UNIQ" \
-            --detach-sign --no-armor -o "$SIG_FILE" "$PKG_FILE"
+          # 4. Fail early if no package archives were found
+          if (( ${#pkgs[@]} == 0 )); then
+            echo "No *.pkg.tar.* files found in ${PKG_WORK}" >&2
+            exit 1
+          fi
 
+          # 5. Create a detached binary GPG signature (.sig) for each package
+          assets=()
+          for pkg in "${pkgs[@]}"; do
+            sig="${pkg}.sig"
+            rm -f "$sig"
+
+            gpg --batch --yes --pinentry-mode loopback \
+              --passphrase "$GPG_PASS" \
+              --default-key "$GPG_UNIQ" \
+              --detach-sign --no-armor -o "$sig" "$pkg"
+
+            assets+=( "$pkg" "$sig" )
+          done
+
+          # 6. Export package paths and the full asset list to GitHub Actions environment
           {
-            echo "PKG_FILE=$PKG_FILE"
-            echo "PKG_NAME=$PKG_NAME"
-            echo "SIG_FILE=$SIG_FILE"
+            echo "PKG_COUNT=${#pkgs[@]}"
+            echo "PKG_FILE=${pkgs[0]}"
+            echo "PKG_NAME=$(basename "${pkgs[0]}")"
+            echo "SIG_FILE=${pkgs[0]}.sig"
+            echo "PKG_ASSETS<<EOF"
+            printf '%s\n' "${assets[@]}"
+            echo "EOF"
           } >> "$GITHUB_ENV"
 
       - name: 5. Upload To Package Release
@@ -108,22 +136,27 @@ jobs:
           title="${REL_TAGS^^}"
           leads="${REL_TAGS^}"
 
+          # Ensure target release exists before uploading package artifacts
           gh release view "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" >/dev/null 2>&1 || \
             gh release create "$REL_TAGS" --repo "$GIT_USER/$GIT_REPO" \
               --title "${title}" \
               --notes "${leads} Chapter Packages Repository"
 
+          # Collect all built packages and detached signatures
           shopt -s nullglob
           assets=()
           for f in "${PKG_WORK}"/*.pkg.tar.*; do
             assets+=( "$f" )
           done
+          shopt -u nullglob
 
+          # Fail early if no artifacts are available to upload
           if (( ${#assets[@]} == 0 )); then
             echo "::error::Tidak ada artefak paket atau signature untuk di-upload di ${PKG_WORK}"
             exit 1
           fi
 
+          # Upload and overwrite matching assets on rerun
           gh release upload "$REL_TAGS" "${assets[@]}" \
             --repo "$GIT_USER/$GIT_REPO" \
             --clobber
@@ -172,6 +205,7 @@ jobs:
 
 
           echo "#--[6.5] populate building package"
+          ls -la "${PKG_WORK}";
           shopt -s nullglob
           pkg_names=()
           for f in "${PKG_WORK}"/*.pkg.tar.*; do
@@ -179,7 +213,6 @@ jobs:
             cp "$f" "${f}.sig" "$DTBS_DIR/"
             pkg_names+=( "$(basename "$f")" )
           done
-
 
           echo "#--[6.6] signing database using pgp"
           pushd "$DTBS_DIR" >/dev/null
@@ -201,7 +234,7 @@ jobs:
           git -C "$PAGE_DIR" config user.email "almuhdilkarim2@gmail.com"
           git -C "$PAGE_DIR" add "${REL_TAGS}/"
 
-          
+
           echo "#--[6.8] update repository database"
           if git -C "$PAGE_DIR" diff --cached --quiet; then
             echo "Nothing change at ${REL_TAGS} database"
