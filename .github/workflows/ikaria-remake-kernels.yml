@@ -63,8 +63,8 @@ jobs:
             packer_repo="$2"
 
             echo "#--[3.2] testing configuration file"
-            test -f "${packer_dirs}/main.cfg"
-            test -f "${packer_dirs}/secs.cfg"
+            test -f "${packer_repo}/main.cfg"
+            test -f "${packer_repo}/secs.cfg"
 
             echo "#--[3.3] cloning resource upstream"
             git clone --depth=1 https://github.com/Frogging-Family/linux-tkg.git "${packer_repo}"
