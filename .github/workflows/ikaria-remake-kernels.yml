@@ -79,7 +79,7 @@ jobs:
 
             echo "#--[3.5] prepare kernel sources"
             cd "${packer_work}/"
-            sed -i 's/-dirty//g' "scripts/setlocalversion"
+            #sed -i 's/-dirty//g' "scripts/setlocalversion"
             sed -i 's/-tkg-\${_custom_pkgbase#linux-}/-radova-ikaria/g' linux-tkg-config/prepare
             sed -i 's/-tkg-/-radova-ikaria-/g' linux-tkg-config/prepare
 
