@@ -53,34 +53,47 @@ jobs:
 
             # Generate external build configuration for Linux Radova (BORE scheduler, Zen 1 target)
             cat << 'EOF' > /home/builder/kernel/radova.cfg
-          _distro=\"Arch\"
-          _custom_pkgbase=\"linux-radova\"
-          _cpusched=\"bore\"
-          _processor_opt=\"generic\"
-          _timer_freq=\"500\"
-          _default_cpu_gov=\"schedutil\"
-          _glitched_base=\"false\"
-          _modprobeddb=\"false\"
-          _menucfg=\"false\"
-          _user_patches=\"false\"
-          _NUKR=\"true\"
-          EOF
+            _distro=\"Arch\"
+            _custom_pkgbase=\"linux-radova-ikaria\"
+            _cpusched=\"bore\"
+            _processor_opt=\"generic\"
+            _timer_freq=\"500\"
+            _default_cpu_gov=\"schedutil\"
+            _glitched_base=\"false\"
+            _modprobeddb=\"false\"
+            _menucfg=\"false\"
+            _user_patches=\"false\"
+            _NUKR=\"true\"
+            EOF
 
             # Apply CIS Benchmark kernel configuration fragment to disable legacy filesystems and attack surfaces
             cat << 'EOF' > /home/builder/kernel/cis.myfrag
-          CONFIG_CRAMFS=n
-          CONFIG_VXFS_FS=n
-          CONFIG_JFFS2_FS=n
-          CONFIG_HFS_FS=n
-          CONFIG_HFSPLUS_FS=n
-          CONFIG_UDF_FS=n
-          CONFIG_IP_DCCP=n
-          CONFIG_IP_SCTP=n
-          CONFIG_RDS=n
-          CONFIG_TIPC=n
-          CONFIG_FIREWIRE=n
-          CONFIG_THUNDERBOLT=n
-          EOF
+            CONFIG_CRAMFS=n
+            CONFIG_VXFS_FS=n
+            CONFIG_JFFS2_FS=n
+            CONFIG_HFS_FS=n
+            CONFIG_HFSPLUS_FS=n
+            CONFIG_UDF_FS=n
+            CONFIG_IP_DCCP=n
+            CONFIG_IP_SCTP=n
+            CONFIG_RDS=n
+            CONFIG_TIPC=n
+            CONFIG_FIREWIRE=n
+            CONFIG_THUNDERBOLT=n
+            EOF
+
+            # Timpa nama paket di PKGBUILD
+            sed -i "s/^pkgbase=.*/pkgbase=${CUSTOM_NAME}/" /home/builder/kernel/PKGBUILD
+            sed -i "s/^_custom_pkgbase=.*/_custom_pkgbase=\"${CUSTOM_NAME}\"/" /home/builder/kernel/PKGBUILD
+
+            # Bersihkan suffix -tkg, scheduler, dan compiler di prepare
+            sed -i "s/-\${_cpusched}//g" /home/builder/kernel/linux-tkg-config/prepare
+            sed -i "s/-\${_compiler_name}//g" /home/builder/kernel/linux-tkg-config/prepare
+            sed -i "s/-tkg/${CUSTOM_SUFFIX}/g" /home/builder/kernel/linux-tkg-config/prepare
+
+            # Tambahkan pembuatan .scmversion tepat di baris terakhir skrip prepare
+            # Saat prepare selesai dijalankan di folder sumber kernel, file ini otomatis dibuat
+            echo 'touch .scmversion' >> linux-tkg-config/prepare
           "
 
       - name: Compile kernel packages
