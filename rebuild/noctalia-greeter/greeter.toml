@@ -15,3 +15,7 @@
 [appearance]
 hide_logo = true
 scheme = "Synced"
+
+[keyboard]
+layout = "us"
+variant = ""
