@@ -866,31 +866,31 @@ table_type=$(LC_ALL=C parted -m -s "$disk" print 2>/dev/null |
 
 # Blank disk ONLY if there are no partitions AND table_type is "unknown"
 if [[ "$has_part" -eq 0 && "$table_type" == "unknown" ]]; then
-    total_sectors=$(blockdev --getsz "$disk")
-    sec_size=$(blockdev --getss "$disk")
-    start_s=2048
-    end_s=$((total_sectors - 2048))
-    size_mib=$(( (end_s - start_s) * sec_size / 1024 / 1024 ))
-    if (( size_mib > 1025 )); then
-        echo "$disk|$start_s|$end_s|$size_mib|1"
+    size_bytes=$(lsblk -bdno SIZE "$disk" | head -n1)
+    size_mib=$((size_bytes / 1024 / 1024))
+    end_mib=$((size_mib - 1))
+    if (( end_mib > 1025 )); then
+        echo "$disk|1|$end_mib|$((end_mib - 1))|1"
     fi
     return
 fi
 
 # Existing partition table: extract ONLY unallocated free space
-LC_ALL=C parted -m -s "$disk" unit s print free 2>/dev/null |
-    awk -F: -v d="$disk" -v ss="$(blockdev --getss "$disk")" '
+LC_ALL=C parted -m -s "$disk" unit MiB print free 2>/dev/null |
+    awk -F: -v d="$disk" '
         $5 ~ /^free/ {
-            start=$2; end=$3; size=$4
-            gsub(/s/, "", start)
-            gsub(/s/, "", end)
-            gsub(/s/, "", size)
-            size_mib = int((size * ss) / 1024 / 1024)
-            if (size_mib >= 100) {
-                printf "%s|%s|%s|%d|0\n", d, start, end, size_mib
+            start=$2
+            end=$3
+            size=$4
+            gsub(/MiB/, "", start)
+            gsub(/MiB/, "", end)
+            gsub(/MiB/, "", size)
+            if (size + 0 >= 100) {
+                printf "%s|%s|%s|%s|0\n", d, start, end, size
             }
         }
     '
+
 }
 
 # Get boot mode (UEFI or BIOS)
@@ -956,15 +956,18 @@ else
     fi
 fi
 
-sec_size=$(blockdev --getss "$target_disk")
-
-# UEFI
+# UEFI 
 if [[ "$BOOT_MODE" == "UEFI" ]]; then
-    boot_sectors=$(( 1024 * 1024 * 1024 / sec_size ))
-    boot_end=$(( target_start + boot_sectors - 1 ))
+    boot_size=1024
+    boot_end=$(awk -v s="$target_start" -v b="$boot_size" '
+        BEGIN {
+            gsub(/MiB/, "", s)
+            printf "%.3f", s+b
+        }
+    ')
     echo " Creating EFI partition (1 GB)..."
     parted -s "$target_disk" \
-        mkpart ESP fat32 "${target_start}s" "${boot_end}s"
+        mkpart ESP fat32 "${target_start}MiB" "${boot_end}MiB"
     install_partisi_refre "$target_disk"
     partition_number=$(install_partisi_lanu "$target_disk")
     parted -s "$target_disk" \
@@ -975,23 +978,29 @@ if [[ "$BOOT_MODE" == "UEFI" ]]; then
         return 1
     fi
     echo " EFI partition: $boot"
-
-# BIOS
+# bios
 else
-    boot_sectors=$(( 2 * 1024 * 1024 / sec_size ))
-    boot_end=$(( target_start + boot_sectors - 1 ))
+    boot_size=2
+    boot_end=$(awk -v s="$target_start" -v b="$boot_size" '
+        BEGIN {
+            gsub(/MiB/, "", s)
+            printf "%.3f", s+b
+        }
+    ')
     echo " Creating BIOS Boot partition (2 MiB)..."
     parted -s "$target_disk" \
-        mkpart BIOSGRUB "${target_start}s" "${boot_end}s"
+        mkpart BIOSGRUB "${target_start}MiB" "${boot_end}MiB"
     install_partisi_refre "$target_disk"
     partition_number=$(install_partisi_lanu "$target_disk")
     parted -s "$target_disk" \
         set "$partition_number" bios_grub on
     bios_boot=$(install_partisi_devi "$target_disk" "$partition_number")
+   
     if [[ -z "$bios_boot" ]]; then
         echo " Error: Cannot detect BIOS boot partition."
         return 1
     fi
+
     echo " BIOS boot partition: $bios_boot"
 fi
 echo " Boot partition created successfully."
@@ -1002,45 +1011,48 @@ root=""
 root_start=""
 safe_end=""
 partition_number=""
-boot_part_num=""
-boot_actual_end=""
-
 clear
 install_show_header
 echo " step 3"
 echo " Creating root partition..."
-
-boot_part_num=$(install_partisi_lanu "$target_disk")
-boot_actual_end=$(LC_ALL=C parted -m -s "$target_disk" unit s print |
-    awk -F: -v p="$boot_part_num" '$1 == p {gsub(/s/, "", $3); print $3}')
-
-if [[ -z "$boot_actual_end" ]]; then
-    echo " Error: Cannot detect boot partition end sector."
-    return 1
-fi
-
-
-root_start=$(( boot_actual_end + 1 ))
-safe_end="$target_end"
-if (( safe_end - root_start <= 2048 )); then
-    echo " Error: Not enough space for root partition."
-    return 1
-fi
-
-parted -s "$target_disk" \
-    mkpart primary ext4 "${root_start}s" "${safe_end}s"
-
-install_partisi_refre "$target_disk"
-partition_number=$(install_partisi_lanu "$target_disk")
-root=$(install_partisi_devi "$target_disk" "$partition_number")
-
-if [[ -z "$root" ]]; then
-    echo " Error: Cannot detect root partition."
-    return 1
-fi
-
-echo " Root partition: $root"
-echo " Root partition created successfully."
+ # Calculate root start
+ root_start=$(awk -v s="$target_start" -v b="$BOOT_MODE" '
+     BEGIN {
+         gsub(/MiB/, "", s)
+         if (b == "UEFI")
+             printf "%.3f", s+1024
+         else
+             printf "%.3f", s+2
+     }
+ ')
+ # Leave 1 MiB at the end
+ safe_end=$(awk -v e="$target_end" '
+     BEGIN {
+         gsub(/MiB/, "", e)
+         printf "%.3f", e-1
+     }
+ ')
+ # Check available space
+ if ! awk -v s="$root_start" -v e="$safe_end" '
+     BEGIN {
+         exit !(e-s > 1)
+     }
+ '; then
+     echo " Error: Not enough space for root partition."
+     return 1
+ fi
+ # Create root partition
+ parted -s "$target_disk" \
+     mkpart primary ext4 "${root_start}MiB" "${safe_end}MiB"
+ install_partisi_refre "$target_disk"
+ partition_number=$(install_partisi_lanu "$target_disk")
+ root=$(install_partisi_devi "$target_disk" "$partition_number")
+ if [[ -z "$root" ]]; then
+     echo " Error: Cannot detect root partition."
+     return 1
+ fi
+ echo " Root partition: $root"
+ echo " Root partition created successfully."
 }
 
 install_partisi_list () {
@@ -1056,16 +1068,9 @@ target_end=""
 target_size=""
 init_gpt=""
 
-live_disk=$(lsblk -no PKNAME "$(findmnt -no SOURCE /run/archiso/bootmnt 2>/dev/null)" 2>/dev/null || true)
 mapfile -t disks < <(
-    lsblk -dnpo NAME,TYPE,RM |
-        awk -v ld="$live_disk" '
-            $2 == "disk" {
-                if (ld != "" && $1 == "/dev/" ld) next
-                if ($3 == "1") next
-                print $1
-            }
-        '
+    lsblk -dnpo NAME,TYPE |
+        awk '$2 == "disk" {print $1}'
 )
 
 for disk in "${disks[@]}"; do
