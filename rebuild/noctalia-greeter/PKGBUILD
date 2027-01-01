@@ -62,7 +62,7 @@ source=(
 sha256sums=('SKIP'
             'e342d42c2b934e8a4ca33e471291aa74cfb9262b4500ee2133f4af79ceca6541'
             'e6ebb39fb2f508c83ae224b3398c06c9689a6bc30a3a43036c4ece8235880326'
-            '43d8981769ef50c138f0c37a9ccdcb46f18e4f25ebc808ebe53ea54729d8cbbb'
+            '146204f145738952d9a02fe7b07dec6958b2213502ebf5e76b5609e775d3e6a0'
             '6b533e08653a804e586d7af674dfbf53d72dea2b2b04bdb9dfdbd4d232d50ad7')
 
 pkgver() {
